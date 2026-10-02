@@ -1,4 +1,4 @@
 devops:
   hosts:
     azure:
-      ansible_host: "68.210.187.7"
+      ansible_host: "localhost"
