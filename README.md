@@ -13,5 +13,5 @@ This repository contains the lab assignments for the course DevOps starting acad
 
 This repository is structured as follows:
 
-- [labenv](labenv/): contains the code for setting up the virtual environment you will build throughout the labs.
-- [report](report/): you will use this directory to keep your lab reports and additional notes.
+- [labenv](labenv/): contains the code for setting up the virtual environment
+- [report](report/): reports and additional notes.
