@@ -1,0 +1,21 @@
+name: Execute Ansible playbook upon pushing
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  Ansible:
+    runs-on: self-hosted
+
+    steps:
+      - name: Sync latest repository code
+        run: |
+          cd ~/devops-ops-2627-group-12
+          git pull origin main
+
+      - name: Run Ansible playbook
+        run: |
+          cd ~/devops-ops-2627-group-12/ansible
+          ~/.local/bin/ansible-playbook -i inventory.yaml playbook.yaml

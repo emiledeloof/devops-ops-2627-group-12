@@ -1,0 +1,10 @@
+- name: Install required packages
+  hosts: devops
+  become: true
+  tasks:
+    - name: Install dotnet 10 SDK
+      ansible.builtin.apt:
+        name:
+          dotnet-sdk-10.0
+        state: present
+        update-cache: yes
