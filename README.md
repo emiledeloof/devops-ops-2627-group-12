@@ -1,1 +1,11 @@
 # devops-ops-2627-group-12
+
+- Students name: Cottrell Guss, Deloof Emile, Ongena Ruben, Simon Barth
+- Repository URL: <https://github.com/HOGENT-RISE/devops-ops-2627-group-12.git>
+
+This repository contains the lab assignments for the course DevOps starting academic year 2026-2027. The course is part of the [Bachelor Applied Computer Science programme](https://www.hogent.be/opleidingen/bachelors/toegepaste-informatica/) at [HOGENT](https://www.hogent.be/).
+
+This repository is structured as follows:
+
+- [labenv](labenv/): contains the code for setting up the virtual environment you will build throughout the labs.
+- [report](report/): you will use this directory to keep your lab reports and additional notes.
