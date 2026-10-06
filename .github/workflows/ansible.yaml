@@ -23,4 +23,4 @@ jobs:
       - name: Run Ansible playbook
         run: |
           cd ~/devops-ops-2627-group-12/ansible
-          ~/.local/bin/ansible-playbook -i inventory.yaml playbook.yaml
+          ~/.local/bin/ansible-playbook -i inventory.yaml playbook.yaml --vault-password-file ~/.vault_pass
