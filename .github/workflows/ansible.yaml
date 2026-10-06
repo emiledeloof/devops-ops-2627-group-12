@@ -17,7 +17,8 @@ jobs:
 
       - name: Install Ansible collections
         run: |
-          ansible-galaxy collection install community.postgresql
+          cd ~/devops-ops-2627-group-12/ansible
+          /home/azureuser/.local/bin/ansible-galaxy collection install community.postgresql
 
       - name: Run Ansible playbook
         run: |
