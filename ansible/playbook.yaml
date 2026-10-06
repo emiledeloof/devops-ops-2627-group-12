@@ -5,6 +5,7 @@
     - name: Install dotnet 10 SDK & postgresql
       ansible.builtin.apt:
         name:
+          - python3-psycopg2
           - dotnet-sdk-10.0
           - postgresql
         state: present
