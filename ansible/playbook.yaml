@@ -21,4 +21,4 @@
         conn_limit: 10
         login_user: "devops"
         login_password: "{{ login_password }}"
-        ssl_mode: disabled
+        ssl_mode: disable
