@@ -1,3 +1,7 @@
 - name: "devops-local"
-  ip: "192.168.1.100"
+  ip: "192.168.50.100"
+  box: "hogenttin/ubuntu-26.04"
+
+- name: "ansible-control"
+  ip: "192.168.50.101"
   box: "hogenttin/ubuntu-26.04"
