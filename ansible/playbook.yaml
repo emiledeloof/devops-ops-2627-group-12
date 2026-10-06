@@ -5,8 +5,8 @@
     - name: Install dotnet 10 SDK & postgresql
       ansible.builtin.apt:
         name:
-          dotnet-sdk-10.0
-          postgresql
+          - dotnet-sdk-10.0
+          - postgresql
         state: present
         update-cache: yes
 
