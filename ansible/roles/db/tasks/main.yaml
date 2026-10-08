@@ -1,17 +1,40 @@
-- name: Install required packages
+- name: Update apt cache and install PostgreSQL packages
   ansible.builtin.apt:
-    name: 
-      - postgresql
-      - python3-psycopg2
+    name: "{{ postgresql_packages }}"
     state: present
-    update-cache: yes
+    update_cache: true
+    cache_valid_time: 3600
 
-- name: Create database
+- name: Ensure PostgreSQL service is started and enabled
+  ansible.builtin.service:
+    name: "{{ postgresql_service_name }}"
+    state: started
+    enabled: true
+
+- name: Create database user
+  community.postgresql.postgresql_user:
+    name: "{{ db_user }}"
+    password: "{{ db_password }}"
+    encrypted: true
+    role_attr_flags: "NOSUPERUSER,NOCREATEDB"
+    state: present
+  become: true
+  become_user: postgres
+
+- name: Create application database
   community.postgresql.postgresql_db:
     name: "{{ db_name }}"
-    comment: "Main database for the devops B&B project"
-    encoding: UTF-8
-    conn_limit: 10
-    login_user: "{{ login_user }}"
-    login_password: "{{ login_password }}"
-    ssl_mode: disable
+    owner: "{{ db_user }}"
+    state: present
+  become: true
+  become_user: postgres
+
+- name: Grant all privileges on database to user
+  community.postgresql.postgresql_privs:
+    database: "{{ db_name }}"
+    roles: "{{ db_user }}"
+    type: database
+    privs: ALL
+    state: present
+  become: true
+  become_user: postgres

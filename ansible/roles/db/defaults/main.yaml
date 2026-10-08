@@ -1,6 +1,15 @@
-db_name: devops
-login_user: vicuser
-login_password: !vault |
+postgresql_service_name: "postgresql"
+postgresql_listen_addresses: "10.11.2.114"
+postgresql_port: 5432
+
+postgresql_packages:
+  - postgresql
+  - postgresql-contrib
+  - python3-psycopg2
+
+db_name: "devops"
+db_user: "devops"
+db_password: !vault |
           $ANSIBLE_VAULT;1.1;AES256
           66653363313232626338393234376539636266386430643530396663386631363164663363626661
           3934343633313039393433623730626461653936656536320a343438323737313035396331333861
