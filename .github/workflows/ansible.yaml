@@ -19,4 +19,4 @@ jobs:
 
       - name: Run Ansible playbook
         run: |
-          ~/.local/bin/ansible-playbook -i inventory.yaml playbook.yaml --vault-password-file ~/.vault_pass
+          ~/.local/bin/ansible-playbook -i ansible/inventory.yaml ansible/playbook.yaml --vault-password-file ~/.vault_pass
