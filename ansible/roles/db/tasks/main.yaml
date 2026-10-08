@@ -1,6 +1,8 @@
-- name: Install postgres
+- name: Install required packages
   ansible.builtin.apt:
-    name: postgresql
+    name: 
+      - postgresql
+      - python3-psycopg2
     state: present
     update-cache: yes
 
