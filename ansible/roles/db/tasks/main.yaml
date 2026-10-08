@@ -5,9 +5,7 @@
     update-cache: yes
 
 - name: Create database
-  ansible.builtin.include_role:
-    name: community.postgresql.postgresql_db
-  vars:
+  community.postgresql.postgresql_db:
     name: "devops"
     comment: "Main database for the devops B&B project"
     encoding: UTF-8
