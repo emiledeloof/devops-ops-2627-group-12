@@ -5,7 +5,7 @@
     update-cache: yes
 
 - name: Create database
-  ansible.buitlint.include_role:
+  ansible.builtin.include_role:
     name: community.postgresql.postgresql_db
   vars:
     name: "devops"
