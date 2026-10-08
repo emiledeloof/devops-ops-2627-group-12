@@ -1,25 +1,11 @@
-- name: Install required packages
-  hosts: devops
+- name: Setup web host
+  hosts: web
   become: true
-  tasks:
-    - name: Install dotnet 10 SDK & postgresql
-      ansible.builtin.apt:
-        name:
-          - python3-psycopg2
-          - dotnet-sdk-10.0
-          - postgresql
-        state: present
-        update-cache: yes
+  roles: 
+    - web
 
-- name: Setup postgres
-  hosts: devops
-  tasks:
-    - name: Create database
-      community.postgresql.postgresql_db:
-        name: "devops"
-        comment: "Main database for the devops B&B project"
-        encoding: UTF-8
-        conn_limit: 10
-        login_user: "devops"
-        login_password: "{{ login_password }}"
-        ssl_mode: disable
+- name: Setup database host
+  hosts: db
+  become: true
+  roles:
+    - db

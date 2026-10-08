@@ -1,0 +1,17 @@
+- name: Install postgres
+  ansible.builtin.apt:
+    name: postgresql
+    state: present
+    update-cache: yes
+
+- name: Create database
+  ansible.buitlint.include_role:
+    name: community.postgresql.postgresql_db
+  vars:
+    name: "devops"
+    comment: "Main database for the devops B&B project"
+    encoding: UTF-8
+    conn_limit: 10
+    login_user: "devops"
+    login_password: "{{ login_password }}"
+    ssl_mode: disable
