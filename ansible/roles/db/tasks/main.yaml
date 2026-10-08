@@ -6,10 +6,10 @@
 
 - name: Create database
   community.postgresql.postgresql_db:
-    name: "devops"
+    name: "{{ db_name }}"
     comment: "Main database for the devops B&B project"
     encoding: UTF-8
     conn_limit: 10
-    login_user: "devops"
+    login_user: "{{ login_user }}"
     login_password: "{{ login_password }}"
     ssl_mode: disable

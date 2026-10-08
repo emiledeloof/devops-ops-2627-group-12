@@ -1,3 +1,5 @@
+db_name: devops
+login_user: vicuser
 login_password: !vault |
           $ANSIBLE_VAULT;1.1;AES256
           66653363313232626338393234376539636266386430643530396663386631363164663363626661
