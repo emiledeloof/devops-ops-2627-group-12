@@ -13,4 +13,4 @@ This repository contains the lab assignments for the course DevOps starting acad
 
 This repository is structured as follows:
 
-- [labenv](labenv/): contains the code for setting up the virtual environment
+- [Ansible](Ansible/): contains the code for ansible
