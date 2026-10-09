@@ -13,4 +13,4 @@ This repository contains the lab assignments for the course DevOps starting acad
 
 This repository is structured as follows:
 
-- [Ansible](Ansible/): contains the code for ansible
+- [Ansible](ansible/): contains the code for ansible
