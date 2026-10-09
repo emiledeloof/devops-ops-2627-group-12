@@ -3,4 +3,4 @@ devops:
     web:
       ansible_host: "10.11.2.112"
     db:
-      ansible_host: "10.11.2.114"
+      ansible_host: "10.11.2.113"

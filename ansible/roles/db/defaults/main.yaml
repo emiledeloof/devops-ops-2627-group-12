@@ -1,5 +1,5 @@
 postgresql_service_name: "postgresql"
-postgresql_listen_addresses: "10.11.2.114"
+postgresql_listen_addresses: "10.11.2.113"
 postgresql_port: 5432
 
 postgresql_packages:
