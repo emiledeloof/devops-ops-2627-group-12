@@ -1,3 +1,32 @@
+- name: Setup UFW on production server
+  hosts: web
+  become: true
+  roles:
+    - role: common_setup
+      vars: 
+        ports:
+          - 22
+          - 80
+
+- name: Setup UFW on database server
+  hosts: db
+  become: true
+  roles:
+    - role: common_setup
+      vars: 
+        ports:
+          - 22
+          - 5432
+
+- name: Setup UFW on build server
+  hosts: local
+  become: true
+  roles:
+    - role: common_setup
+      vars: 
+        ports:
+          - 22
+
 - name: Setup web host
   hosts: web
   become: true

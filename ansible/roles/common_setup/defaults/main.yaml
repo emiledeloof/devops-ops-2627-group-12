@@ -1,0 +1,6 @@
+ports:
+  - 22
+
+# Default firewall policy
+ufw_default_incoming_policy: reject
+ufw_default_outgoing_policy: allow

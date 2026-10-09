@@ -16,6 +16,7 @@ jobs:
       - name: Install Ansible collections
         run: |
           ~/.local/bin/ansible-galaxy collection install community.postgresql
+          ~/.local/bin/ansible-galaxy collection install community.general
 
       - name: Run Ansible playbook
         run: |
