@@ -19,7 +19,7 @@
           - 5432
 
 - name: Setup UFW on build server
-  hosts: local
+  hosts: ansible
   become: true
   roles:
     - role: common_setup
