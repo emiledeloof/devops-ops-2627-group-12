@@ -9,3 +9,9 @@
   become: true
   roles:
     - db
+
+- name: Install Docker
+  hosts: web
+  become: true
+  roles: 
+    - docker
