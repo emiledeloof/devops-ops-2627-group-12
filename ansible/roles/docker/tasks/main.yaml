@@ -48,8 +48,8 @@
     state: started
     enabled: yes
 
-- name: Add ubuntu user to docker group
+- name: Add vicuser user to docker group
   ansible.builtin.user:
-    name: ubuntu
+    name: vicuser
     groups: docker
     append: yes
