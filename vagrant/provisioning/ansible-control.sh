@@ -1,11 +1,11 @@
 #!/bin/bash
 
 # Inject devops ssh-key 
-echo "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIK09W/tn8sF8ghotn/Vm+KQi5jPK9WPbqENLhRAgdzTE" >> ~/.ssh/authorized_keys
+echo "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIK09W/tn8sF8ghotn/Vm+KQi5jPK9WPbqENLhRAgdzTE" >> /home/vagrant/.ssh/authorized_keys
 
 # Install pipx
 apt update && apt install -y pipx
 
 # Install ansible
-pipx install --include-deps ansible
-pipx ensurepath
+pipx install --global --include-deps ansible
+pipx ensurepath --global
