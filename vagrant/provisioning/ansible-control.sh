@@ -2,8 +2,8 @@
 
 # Inject devops ssh-key 
 echo "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIK09W/tn8sF8ghotn/Vm+KQi5jPK9WPbqENLhRAgdzTE" >> /home/vagrant/.ssh/authorized_keys
-ssh-keygen -t ed25519 -N "" -f ~/.ssh/id_ed25519
-ssh-keyscan 10.11.2.114 >> ~/.ssh/known_hosts
+ssh-keygen -t ed25519 -N "" -f /home/vagrant/.ssh/id_ed25519
+ssh-keyscan 10.11.2.114 >> /home/vagrant/.ssh/known_hosts
 
 # Install pipx
 apt update && apt install -y pipx
@@ -11,3 +11,33 @@ apt update && apt install -y pipx
 # Install ansible
 pipx install --global --include-deps ansible
 pipx ensurepath --global
+
+# Create ansible-vault password file
+echo "password" > /home/vagrant/.vault_pass
+
+# Install act
+curl --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/nektos/act/master/install.sh |  bash -s -- -b /usr/local/bin
+
+# Install Docker 
+# Add Docker's official GPG key:
+apt update
+apt install ca-certificates curl
+install -m 0755 -d /etc/apt/keyrings
+curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+chmod a+r /etc/apt/keyrings/docker.asc
+
+# Add the repository to Apt sources:
+tee /etc/apt/sources.list.d/docker.sources <<EOF
+Types: deb
+URIs: https://download.docker.com/linux/ubuntu
+Suites: $(. /etc/os-release && echo "${UBUNTU_CODENAME:-$VERSION_CODENAME}")
+Components: stable
+Architectures: $(dpkg --print-architecture)
+Signed-By: /etc/apt/keyrings/docker.asc
+EOF
+
+apt update
+
+apt install docker-ce docker-ce-cli containerd.io docker-buildx-plugin
+
+usermod -aG docker $USER
