@@ -18,6 +18,13 @@ echo "password" > /home/vagrant/.vault_pass
 # Install act
 curl --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/nektos/act/master/install.sh |  bash -s -- -b /usr/local/bin
 
+# Create docker group with a GID usable for act
+if ! getent group docker >/dev/null; then
+  groupadd -g 999 docker || groupadd -r docker
+fi
+
+usermod -aG docker vagrant
+
 # Install Docker 
 # Add Docker's official GPG key:
 apt update
