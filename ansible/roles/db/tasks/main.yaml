@@ -41,7 +41,7 @@
 
 - name: Set listen_addresses parameter
   community.postgresql.postgresql_alter_system:
-    name: listen_addresses
+    param: listen_addresses
     value: "{{ postgresql_listen_addresses }}"
   become: true
   become_user: postgres
