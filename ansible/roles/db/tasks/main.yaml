@@ -53,7 +53,7 @@
     contype: host
     users: "devops"
     databases: "devops"
-    source: "10.11.2.112/16"
+    source: "10.11.2.112/32"
     method: scram-sha-256
     state: present
   become: true
