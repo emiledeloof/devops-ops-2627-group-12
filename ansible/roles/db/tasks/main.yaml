@@ -51,11 +51,15 @@
   community.postgresql.postgresql_pg_hba:
     dest: "/etc/postgresql/{{ postgresql_version }}/main/pg_hba.conf"
     contype: host
-    users: "devops"
-    databases: "devops"
-    address: "10.11.2.112/32"
-    method: password
+    users: "{{ db_user }}"
+    databases: "{{ db_name }}"
+    source: "{{ prod_ip }}/32"
+    method: scram-sha-256
+    order: front                  # Inserts the rule at the top so it evaluates first
     state: present
   become: true
   become_user: postgres
   notify: Reload postgresql
+
+- name: Flush handlers to reload/restart PostgreSQL immediately
+  ansible.builtin.meta: flush_handlers

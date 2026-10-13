@@ -9,6 +9,8 @@ postgresql_packages:
   - python3-psycopg2
   - acl
 
+prod_ip: "10.11.2.112"
+
 db_name: "devops"
 db_user: "devops"
 db_password: !vault |
