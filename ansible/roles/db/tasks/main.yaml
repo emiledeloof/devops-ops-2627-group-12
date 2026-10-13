@@ -40,7 +40,7 @@
   become_user: postgres
 
 - name: Set listen_addresses parameter
-  community.postgresql.postgresql_set:
+  community.postgresql.postgresql_alter_system:
     name: listen_addresses
     value: "{{ postgresql_listen_addresses }}"
   become: true
@@ -49,12 +49,12 @@
 
 - name: Allow devops user from client IP in pg_hba.conf
   community.postgresql.postgresql_pg_hba:
-    dest: "/etc/postgresql/{{ postgresql_version }}/main/pg_hba.conf"  # Adjust if path differs
+    dest: "/etc/postgresql/{{ postgresql_version }}/main/pg_hba.conf"
     contype: host
     users: "devops"
     databases: "devops"
-    source: "10.11.2.112/32"       # Or "10.11.2.0/24" to permit the whole subnet
-    method: scram-sha-256          # Use 'md5' if password encryption isn't scram-sha-256
+    source: "10.11.2.112/16"
+    method: scram-sha-256
     state: present
   become: true
   become_user: postgres
