@@ -53,8 +53,8 @@
     contype: host
     users: "devops"
     databases: "devops"
-    source: "10.11.2.112/32"
-    method: scram-sha-256
+    address: "10.11.2.112"
+    method: password
     state: present
   become: true
   become_user: postgres
