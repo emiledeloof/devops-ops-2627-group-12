@@ -45,3 +45,4 @@
     value: "{{ postgresql_listen_addresses }}"
   become: true
   become_user: postgres
+  notify: Restart postgresql
