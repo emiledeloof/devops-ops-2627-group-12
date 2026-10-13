@@ -58,4 +58,4 @@
     state: present
   become: true
   become_user: postgres
-  notify: Reload PostgreSQL
+  notify: Reload postgresql
