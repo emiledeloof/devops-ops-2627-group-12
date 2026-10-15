@@ -40,7 +40,9 @@
     - db
 
 - name: Install Docker
-  hosts: web
+  hosts: 
+    - web
+    - ansible
   become: true
   roles: 
     - docker
