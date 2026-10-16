@@ -46,3 +46,9 @@
   become: true
   roles: 
     - docker
+    
+- name: Deploy app environment file
+  hosts: web
+  become: true
+  roles:
+    - app
