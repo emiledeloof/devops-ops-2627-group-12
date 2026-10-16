@@ -1,5 +1,5 @@
 postgresql_service_name: "postgresql"
-postgresql_listen_addresses: "10.11.2.113"
+postgresql_listen_addresses: "{{ ansible_host }}"
 postgresql_port: 5432
 postgresql_version: 17
 
@@ -9,14 +9,6 @@ postgresql_packages:
   - python3-psycopg2
   - acl
 
-prod_ip: "10.11.2.112"
+prod_ip: "{{ hostvars['web'].ansible_host }}"
 
-db_name: "devops"
-db_user: "devops"
-db_password: !vault |
-          $ANSIBLE_VAULT;1.1;AES256
-          66653363313232626338393234376539636266386430643530396663386631363164663363626661
-          3934343633313039393433623730626461653936656536320a343438323737313035396331333861
-          37656337313137656139356239636237333830363933653230646336353030613631383266333362
-          6232303538636530340a346533373132366433386662343030323462636164353963323562373439
-          3132
+db_password: "{{ vault_db_password }}"

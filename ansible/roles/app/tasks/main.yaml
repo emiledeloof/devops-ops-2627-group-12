@@ -1,0 +1,14 @@
+- name: Create app directory
+  ansible.builtin.file:
+    path: "{{ app_dir }}"
+    state: directory
+    owner: "{{ app_owner }}"
+    mode: "0750"
+
+- name: Deploy app .env
+  ansible.builtin.template:
+    src: app.env.j2
+    dest: "{{ app_dir }}/.env"
+    owner: "{{ app_owner }}"
+    mode: "0600"
+  no_log: true
