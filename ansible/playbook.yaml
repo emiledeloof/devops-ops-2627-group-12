@@ -7,6 +7,7 @@
         ports:
           - 22
           - 80
+          - 9100
 
 - name: Setup UFW on database server
   hosts: db
@@ -17,6 +18,7 @@
         ports:
           - 22
           - 5432
+          - 9100
 
 - name: Setup UFW on build server
   hosts: ansible
@@ -26,6 +28,9 @@
       vars: 
         ports:
           - 22
+          - 3000
+          - 9090
+          - 9100
 
 - name: Setup build server
   hosts: ansible
@@ -46,9 +51,27 @@
   become: true
   roles: 
     - docker
+<<<<<<< Updated upstream
     
 - name: Deploy app environment file
   hosts: web
   become: true
   roles:
     - app
+=======
+
+- name: Install node exporter on all hosts
+  hosts: all
+  become: true
+  tags: monitoring
+  roles:
+    - node_exporter
+
+- name: Setup monitoring on build server
+  hosts: ansible
+  become: true
+  tags: monitoring
+  roles:
+    - prometheus
+    - grafana
+>>>>>>> Stashed changes

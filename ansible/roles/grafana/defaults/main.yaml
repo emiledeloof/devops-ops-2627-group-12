@@ -1,0 +1,2 @@
+# Alleen voor lokaal testen. Overschrijven in productie (zie stap 7).
+grafana_admin_password: admin

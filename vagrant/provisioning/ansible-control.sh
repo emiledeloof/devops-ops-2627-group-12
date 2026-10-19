@@ -4,6 +4,7 @@
 echo "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIK09W/tn8sF8ghotn/Vm+KQi5jPK9WPbqENLhRAgdzTE" >> /home/vagrant/.ssh/authorized_keys
 cp /vagrant/devops /home/vagrant/.ssh/id_ed25519
 cp /vagrant/devops.pub /home/vagrant/.ssh/id_ed25519.pub
+
 chmod 600 /home/vagrant/.ssh/id_ed25519
 
 # Install pipx
@@ -49,3 +50,16 @@ apt update
 apt install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin
 
 usermod -aG docker $USER
+
+# Rights: this scripts needs to run as root, ansible runs as vagrant
+chown vagrant:vagrant /home/vagrant/.ssh/id_ed25519 /home/vagrant/.ssh/id_ed25519.pub /home/vagrant/.vault_pass
+
+rm -rf /home/vagrant/ansible
+cp -r /ansible-src /home/vagrant/ansible
+chown -R vagrant:vagrant /home/vagrant/ansible
+
+# postgresql_version=18: Ubuntu 26.04 installs local 18, standard =  17
+sudo -u vagrant -H bash -c 'cd ~/ansible && ANSIBLE_HOST_KEY_CHECKING=False ansible-playbook -i inventory.yaml playbook.yaml -e postgresql_version=18'
+
+# if your db server uses postgresql version 17 =>
+# sudo -u vagrant -H bash -c 'cd ~/ansible && ANSIBLE_HOST_KEY_CHECKING=False ansible-playbook -i inventory.yaml playbook.yaml'

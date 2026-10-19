@@ -1,3 +1,9 @@
+- name: Install python3-debian (required by deb822_repository)
+  ansible.builtin.apt:
+    name: python3-debian
+    state: present
+    update_cache: true
+
 - name: Determine dpkg architecture
   ansible.builtin.command: dpkg --print-architecture
   register: deb_architecture
