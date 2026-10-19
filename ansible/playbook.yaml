@@ -51,14 +51,12 @@
   become: true
   roles: 
     - docker
-<<<<<<< Updated upstream
     
 - name: Deploy app environment file
   hosts: web
   become: true
   roles:
     - app
-=======
 
 - name: Install node exporter on all hosts
   hosts: all
@@ -74,4 +72,3 @@
   roles:
     - prometheus
     - grafana
->>>>>>> Stashed changes
