@@ -1,7 +1,15 @@
 #!/bin/bash
+set -euo pipefail
+
+# Check that the shared devops key is present in the vagrant folder
+if [ ! -f /vagrant/devops ] || [ ! -f /vagrant/devops.pub ]; then
+  echo "ERROR: put the devops private key (devops) and public key (devops.pub) in the vagrant folder" >&2
+  exit 1
+fi
 
 # Inject devops ssh-key 
-echo "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIK09W/tn8sF8ghotn/Vm+KQi5jPK9WPbqENLhRAgdzTE" >> /home/vagrant/.ssh/authorized_keys
+DEVOPS_PUBKEY="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIK09W/tn8sF8ghotn/Vm+KQi5jPK9WPbqENLhRAgdzTE"
+grep -qxF "$DEVOPS_PUBKEY" /home/vagrant/.ssh/authorized_keys || echo "$DEVOPS_PUBKEY" >> /home/vagrant/.ssh/authorized_keys
 cp /vagrant/devops /home/vagrant/.ssh/id_ed25519
 cp /vagrant/devops.pub /home/vagrant/.ssh/id_ed25519.pub
 
@@ -49,7 +57,6 @@ apt update
 
 apt install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin
 
-usermod -aG docker $USER
 
 # Rights: this scripts needs to run as root, ansible runs as vagrant
 chown vagrant:vagrant /home/vagrant/.ssh/id_ed25519 /home/vagrant/.ssh/id_ed25519.pub /home/vagrant/.vault_pass
@@ -58,8 +65,24 @@ rm -rf /home/vagrant/ansible
 cp -r /ansible-src /home/vagrant/ansible
 chown -R vagrant:vagrant /home/vagrant/ansible
 
+# Helper: copy the latest ansible files from the host to ~/ansible
+cat > /usr/local/bin/sync-ansible <<'EOF'
+#!/bin/bash
+rm -rf ~/ansible
+cp -r /ansible-src ~/ansible
+chmod -R go-w ~/ansible
+echo "~/ansible synced with /ansible-src"
+EOF
+chmod +x /usr/local/bin/sync-ansible
+
+# Add the host keys of all VMs, so ansible can be run manually afterwards
+for ip in 10.11.2.112 10.11.2.113 10.11.2.114; do
+  ssh-keygen -f /home/vagrant/.ssh/known_hosts -R "$ip" >/dev/null 2>&1 || true
+  ssh-keyscan -H "$ip" >> /home/vagrant/.ssh/known_hosts 2>/dev/null
+done
+chown vagrant:vagrant /home/vagrant/.ssh/known_hosts
 # postgresql_version=18: Ubuntu 26.04 installs local 18, standard =  17
-sudo -u vagrant -H bash -c 'cd ~/ansible && ANSIBLE_HOST_KEY_CHECKING=False ansible-playbook -i inventory.yaml playbook.yaml -e postgresql_version=18'
+sudo -u vagrant -H bash -c 'cd ~/ansible &&  ansible-playbook -i inventory.yaml playbook.yaml -e postgresql_version=18'
 
 # if your db server uses postgresql version 17 =>
-# sudo -u vagrant -H bash -c 'cd ~/ansible && ANSIBLE_HOST_KEY_CHECKING=False ansible-playbook -i inventory.yaml playbook.yaml'
+# sudo -u vagrant -H bash -c 'cd ~/ansible &&  ansible-playbook -i inventory.yaml playbook.yaml'
