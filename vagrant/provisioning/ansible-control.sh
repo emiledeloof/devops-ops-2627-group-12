@@ -81,8 +81,5 @@ for ip in 10.11.2.112 10.11.2.113 10.11.2.114; do
   ssh-keyscan -H "$ip" >> /home/vagrant/.ssh/known_hosts 2>/dev/null
 done
 chown vagrant:vagrant /home/vagrant/.ssh/known_hosts
-# postgresql_version=18: Ubuntu 26.04 installs local 18, standard =  17
-sudo -u vagrant -H bash -c 'cd ~/ansible &&  ansible-playbook -i inventory.yaml playbook.yaml -e postgresql_version=18'
-
-# if your db server uses postgresql version 17 =>
-# sudo -u vagrant -H bash -c 'cd ~/ansible &&  ansible-playbook -i inventory.yaml playbook.yaml'
+# Run the full playbook (PostgreSQL version is detected automatically by the db role)
+sudo -u vagrant -H bash -c 'cd ~/ansible && ansible-playbook -i inventory.yaml playbook.yaml'
