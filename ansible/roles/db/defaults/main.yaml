@@ -1,7 +1,7 @@
 postgresql_service_name: "postgresql"
 postgresql_listen_addresses: "{{ ansible_host }}"
 postgresql_port: 5432
-postgresql_version: 17
+postgresql_version: 17  # fallback only, detected automatically from /etc/postgresql in tasks
 
 postgresql_packages:
   - postgresql

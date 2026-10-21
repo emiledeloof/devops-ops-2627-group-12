@@ -11,6 +11,17 @@
     state: started
     enabled: true
 
+- name: Find installed PostgreSQL version directories
+  ansible.builtin.find:
+    paths: /etc/postgresql
+    file_type: directory
+    recurse: false
+  register: postgresql_version_dirs
+
+- name: Set PostgreSQL version from installed version
+  ansible.builtin.set_fact:
+    postgresql_version: "{{ postgresql_version_dirs.files | map(attribute='path') | map('basename') | map('int') | max }}"
+
 - name: Create database user
   community.postgresql.postgresql_user:
     name: "{{ db_user }}"
