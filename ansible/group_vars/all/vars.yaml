@@ -1,2 +1,4 @@
 db_name: "devops"
 db_user: "devops"
+backup_age_recipient: age1grfgauqcc9h0c0p29lvg9888vllug3m864wc0ag3rcdmljn5c56s8gwwp7
+backup_trigger_pubkey: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIHkoYtax5ZRrwQ9G3QCr2CZwQyf1g30lfbZ1O9R3hy4 pipeline-backup
