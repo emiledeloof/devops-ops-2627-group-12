@@ -50,6 +50,24 @@
   become: true
   become_user: postgres
 
+- name: Create application test database
+  community.postgresql.postgresql_db:
+    name: "{{ db_name }}-test"
+    owner: "{{ db_user }}"
+    state: present
+  become: true
+  become_user: postgres
+
+- name: Grant all privileges on test database to user
+  community.postgresql.postgresql_privs:
+    database: "{{ db_name }}-test"
+    roles: "{{ db_user }}"
+    type: database
+    privs: ALL
+    state: present
+  become: true
+  become_user: postgres
+
 - name: Set listen_addresses parameter
   community.postgresql.postgresql_alter_system:
     param: listen_addresses
