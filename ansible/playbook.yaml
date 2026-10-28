@@ -72,3 +72,10 @@
   roles:
     - prometheus
     - grafana
+
+- name: Setup offsite backup target on build server
+  hosts: ansible
+  become: true
+  tags: backup
+  roles:
+    - backup_target
