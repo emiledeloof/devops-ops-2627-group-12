@@ -1,0 +1,57 @@
+#!/bin/bash
+# Managed by ansible - PostgreSQL logical backup (pg_dump -Fc | age)
+# Usage: pg_backup.sh <label>   (systemd timer: nightly)
+#        pg_backup.sh --ssh     (forced command, label from SSH_ORIGINAL_COMMAND)
+set -euo pipefail
+umask 077
+
+DB="{{ pg_backup_db }}"
+DIR="{{ pg_backup_dir }}"
+RECIPIENT="{{ pg_backup_age_recipient }}"
+TARGET="{{ pg_backup_target_user }}@{{ pg_backup_target_host }}"
+RETENTION_DAYS="{{ pg_backup_retention_days }}"
+SSH_KEY="{{ pg_backup_home }}/.ssh/id_ed25519"
+LOCK="{{ pg_backup_home }}/pg_backup.lock"
+
+if [ "${1:-}" = "--ssh" ]; then
+  LABEL="${SSH_ORIGINAL_COMMAND:-}"
+  if [[ ! "$LABEL" =~ ^pre-deploy-[A-Za-z0-9._-]+$ ]]; then
+    echo "ERROR: via SSH only 'pre-deploy-<id>' is allowed" >&2
+    exit 2
+  fi
+else
+  LABEL="${1:-}"
+fi
+
+if [[ ! "$LABEL" =~ ^[A-Za-z0-9._-]+$ ]]; then
+  echo "ERROR: invalid or missing label (allowed: A-Z a-z 0-9 . _ -)" >&2
+  exit 2
+fi
+
+# One backup at a time (nightly and pre-deploy can overlap)
+exec 9>"$LOCK"
+flock -w 900 9 || { echo "ERROR: another backup is still running" >&2; exit 1; }
+
+STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+FINAL="$DIR/${DB}_${STAMP}_${LABEL}.dump.age"
+TMP="$FINAL.tmp"
+trap 'rm -f "$TMP"' EXIT
+
+echo "Backup $DB -> $FINAL"
+# pipefail: if pg_dump fails, the script fails and the trap removes the .tmp
+pg_dump -Fc -d "$DB" | age -r "$RECIPIENT" > "$TMP"
+
+if [ ! -s "$TMP" ]; then
+  echo "ERROR: backup file is empty" >&2
+  exit 1
+fi
+mv "$TMP" "$FINAL"
+
+# Offsite copy; target side is restricted with rrsync -wo
+rsync -t --perms --chmod=D0750,F0640 \
+  -e "ssh -i $SSH_KEY -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=accept-new" \
+  "$FINAL" "$TARGET:"
+echo "Offsite copy OK"
+
+find "$DIR" -maxdepth 1 -name "${DB}_*.dump.age" -mtime +"$RETENTION_DAYS" -delete
+echo "Done: $(basename "$FINAL")"

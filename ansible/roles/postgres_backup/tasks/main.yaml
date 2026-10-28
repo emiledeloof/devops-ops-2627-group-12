@@ -1,0 +1,89 @@
+- name: Install backup tools
+  ansible.builtin.apt:
+    name:
+      - age
+      - rsync
+      - openssh-client
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Create backup system user
+  ansible.builtin.user:
+    name: "{{ pg_backup_user }}"
+    system: true
+    home: "{{ pg_backup_home }}"
+    shell: /bin/bash   # forced SSH command needs a real shell
+    create_home: true
+
+- name: Create backup directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ pg_backup_user }}"
+    group: "{{ pg_backup_user }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - { path: "{{ pg_backup_home }}", mode: "0750" }
+    - { path: "{{ pg_backup_home }}/.ssh", mode: "0700" }
+    - { path: "{{ pg_backup_dir }}", mode: "0700" }
+
+- name: Create PostgreSQL backup role (peer auth, no password)
+  community.postgresql.postgresql_user:
+    name: "{{ pg_backup_db_role }}"
+    role_attr_flags: "LOGIN,NOSUPERUSER,NOCREATEDB,NOCREATEROLE"
+    state: present
+  become: true
+  become_user: postgres
+
+- name: Give backup role read-only access to all data
+  community.postgresql.postgresql_membership:
+    groups: pg_read_all_data
+    target_roles: "{{ pg_backup_db_role }}"
+    state: present
+  become: true
+  become_user: postgres
+
+- name: Generate SSH key for offsite copy (only if missing, never leaves the VM)
+  ansible.builtin.command:
+    cmd: ssh-keygen -t ed25519 -N "" -C "{{ pg_backup_user }}@{{ inventory_hostname }}" -f {{ pg_backup_home }}/.ssh/id_ed25519
+    creates: "{{ pg_backup_home }}/.ssh/id_ed25519"
+  become: true
+  become_user: "{{ pg_backup_user }}"
+
+- name: Allow pipeline key to start a pre-deploy backup only
+  ansible.builtin.template:
+    src: authorized_keys.j2
+    dest: "{{ pg_backup_home }}/.ssh/authorized_keys"
+    owner: "{{ pg_backup_user }}"
+    group: "{{ pg_backup_user }}"
+    mode: "0600"
+
+- name: Install backup script
+  ansible.builtin.template:
+    src: pg_backup.sh.j2
+    dest: /usr/local/bin/pg_backup.sh
+    owner: root
+    group: "{{ pg_backup_user }}"
+    mode: "0750"
+
+- name: Install systemd service and timer
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - pg-backup.service
+    - pg-backup.timer
+  notify: Reload systemd
+
+- name: Apply systemd changes now
+  ansible.builtin.meta: flush_handlers
+
+- name: Enable and start nightly backup timer
+  ansible.builtin.systemd:
+    name: pg-backup.timer
+    enabled: true
+    state: started
