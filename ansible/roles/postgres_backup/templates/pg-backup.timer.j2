@@ -1,0 +1,10 @@
+# Managed by ansible
+[Unit]
+Description=Nightly PostgreSQL backup
+
+[Timer]
+OnCalendar={{ pg_backup_timer_oncalendar }}
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,2 @@
+# Managed by ansible - pipeline key may only start a pre-deploy backup
+from="{{ pg_backup_trigger_from }}",restrict,command="/usr/local/bin/pg_backup.sh --ssh" {{ pg_backup_trigger_pubkey }}

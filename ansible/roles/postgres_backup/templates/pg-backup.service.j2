@@ -1,0 +1,13 @@
+# Managed by ansible
+[Unit]
+Description=PostgreSQL logical backup ({{ pg_backup_db }})
+Wants=network-online.target
+After=network-online.target postgresql.service
+
+[Service]
+Type=oneshot
+User={{ pg_backup_user }}
+Group={{ pg_backup_user }}
+ExecStart=/usr/local/bin/pg_backup.sh nightly
+NoNewPrivileges=yes
+PrivateTmp=yes
