@@ -1,0 +1,5 @@
+backup_target_user: pgbackup
+backup_target_group: vicuser
+backup_target_dir: /srv/backups/postgresql
+backup_target_retention_days: 30
+backup_target_db_ip: "{{ hostvars['db'].ansible_host }}"

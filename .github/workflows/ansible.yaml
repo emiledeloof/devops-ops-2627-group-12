@@ -7,7 +7,7 @@ on:
 
 jobs:
   Ansible:
-    runs-on: self-hosted
+    runs-on: [self-hosted, build-server]
 
     steps:
       - name: Sync latest repository code
@@ -17,6 +17,7 @@ jobs:
         run: |
           ~/.local/bin/ansible-galaxy collection install community.postgresql
           ~/.local/bin/ansible-galaxy collection install community.general
+          ~/.local/bin/ansible-galaxy collection install ansible.posix
 
       - name: Run Ansible playbook
         run: |

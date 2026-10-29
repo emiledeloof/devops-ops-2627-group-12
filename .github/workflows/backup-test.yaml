@@ -1,0 +1,20 @@
+name: Nightly backup restore test
+
+on:
+  schedule:
+    - cron: "0 3 * * *"      # 03:00 UTC = 04:00 Belgische wintertijd
+  workflow_dispatch:
+
+jobs:
+  restore-test:
+    runs-on: [self-hosted, build-server]
+    steps:
+      - name: Sync latest repository code
+        uses: actions/checkout@v7
+
+      - name: Restore latest backup in a throw-away PostgreSQL
+        env:
+          AGE_KEY: ${{ secrets.BACKUP_AGE_PRIVATE_KEY }}
+          DB_NAME: ${{ vars.DB_NAME }}
+          PG_VERSION: ${{ vars.PG_VERSION }}
+        run: bash scripts/restore-test.sh
