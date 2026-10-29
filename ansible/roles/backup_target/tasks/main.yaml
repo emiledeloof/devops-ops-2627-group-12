@@ -1,0 +1,43 @@
+- name: Install age and rsync
+  ansible.builtin.apt:
+    name:
+      - age
+      - rsync
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Create receiver user
+  ansible.builtin.user:
+    name: "{{ backup_target_user }}"
+    system: true
+    shell: /bin/bash
+    create_home: true
+
+- name: Create backup directory
+  ansible.builtin.file:
+    path: "{{ backup_target_dir }}"
+    state: directory
+    owner: "{{ backup_target_user }}"
+    group: "{{ backup_target_group }}"
+    mode: "2750"
+
+- name: Read public key of the backup user on the db host
+  ansible.builtin.slurp:
+    src: /var/lib/backup/.ssh/id_ed25519.pub
+  delegate_to: db
+  register: backup_target_db_pubkey
+
+- name: Allow db host to rsync (write-only, restricted to the backup directory)
+  ansible.posix.authorized_key:
+    user: "{{ backup_target_user }}"
+    key: "{{ backup_target_db_pubkey.content | b64decode | trim }}"
+    key_options: 'restrict,from="{{ backup_target_db_ip }}",command="rrsync -wo {{ backup_target_dir }}"'
+
+- name: Retention on offsite copies
+  ansible.builtin.cron:
+    name: "pg backup offsite retention"
+    user: root
+    hour: "3"
+    minute: "30"
+    job: "find {{ backup_target_dir }} -name '*.dump.age' -mtime +{{ backup_target_retention_days }} -delete"

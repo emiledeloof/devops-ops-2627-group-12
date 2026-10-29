@@ -44,6 +44,13 @@
   roles:
     - db
 
+- name: Setup PostgreSQL backups
+  hosts: db
+  become: true
+  tags: backup
+  roles:
+    - postgres_backup
+
 - name: Install Docker
   hosts: 
     - web
@@ -72,3 +79,10 @@
   roles:
     - prometheus
     - grafana
+
+- name: Setup offsite backup target on build server
+  hosts: ansible
+  become: true
+  tags: backup
+  roles:
+    - backup_target

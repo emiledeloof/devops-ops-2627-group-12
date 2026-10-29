@@ -1,0 +1,13 @@
+pg_backup_user: backup
+pg_backup_home: /var/lib/backup
+pg_backup_dir: /var/backups/postgresql
+pg_backup_db: "{{ db_name }}"
+pg_backup_db_role: backup
+pg_backup_retention_days: 7
+pg_backup_age_recipient: "{{ backup_age_recipient }}"
+pg_backup_trigger_pubkey: "{{ backup_trigger_pubkey }}"
+# only the build server (pipeline runner) may use the trigger key
+pg_backup_trigger_from: "{{ hostvars['ansible'].ansible_host }}"
+pg_backup_target_host: "{{ hostvars['ansible'].ansible_host }}"
+pg_backup_target_user: pgbackup
+pg_backup_timer_oncalendar: "*-*-* 02:00:00"
