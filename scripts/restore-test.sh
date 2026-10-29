@@ -31,7 +31,7 @@ sleep 3
 # Ontsleutelen en herstellen, met tijdmeting (dit is de RTO)
 START=$(date +%s)
 age -d -i "$KEYFILE" "$LATEST" \
-  | docker exec -i "$CID" pg_restore -U postgres -d postgres --create --no-owner
+  | docker exec -i "$CID" pg_restore -U postgres -d postgres --create --no-owner --no-acl
 DUUR=$(( $(date +%s) - START ))
 
 # Controleren dat er echt data in zit
