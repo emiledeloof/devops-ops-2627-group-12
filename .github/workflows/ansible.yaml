@@ -7,7 +7,7 @@ on:
 
 jobs:
   Ansible:
-    runs-on: [self-hosted, build-server]
+    runs-on: [self-hosted, ops]
 
     steps:
       - name: Sync latest repository code
