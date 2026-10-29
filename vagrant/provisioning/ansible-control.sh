@@ -35,6 +35,10 @@ fi
 
 usermod -aG docker vagrant
 
+# vicuser group exists on the real build server (restore-test reads backups via this group)
+getent group vicuser >/dev/null || groupadd vicuser
+usermod -aG vicuser vagrant
+
 # Install Docker 
 # Add Docker's official GPG key:
 apt update
