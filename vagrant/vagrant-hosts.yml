@@ -12,3 +12,7 @@
   synced_folders:
     - src: "../ansible"
       dest: "/ansible-src"
+
+- name: "kubectl"
+  ip: "10.11.2.115"
+  box: "hogenttin/ubuntu-26.04"
