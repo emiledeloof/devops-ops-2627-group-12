@@ -5,10 +5,17 @@
     owner: "{{ app_owner }}"
     mode: "0750"
 
-- name: Deploy app .env
+- name: Deploy app env files (.env = production, .env-test = staging)
   ansible.builtin.template:
     src: app.env.j2
-    dest: "{{ app_dir }}/.env"
+    dest: "{{ app_dir }}/{{ item.file }}"
     owner: "{{ app_owner }}"
     mode: "0600"
+  vars:
+    env_vars: "{{ lookup('vars', item.env) }}"
+  loop:
+    - { file: ".env", env: app_env }
+    - { file: ".env-test", env: app_env_test }
+  loop_control:
+    label: "{{ item.file }}"
   no_log: true
