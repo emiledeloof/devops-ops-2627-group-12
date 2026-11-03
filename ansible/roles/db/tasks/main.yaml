@@ -81,13 +81,13 @@
     dest: "/etc/postgresql/{{ postgresql_version }}/main/pg_hba.conf"
     contype: host
     users: "{{ db_user }}"
-    databases: "{{ db_name }}"
+    databases: "{{ db_name }},{{ db_name }}-test"
     source: "{{ prod_ip }}/32"
     method: scram-sha-256
     state: present
   become: true
   become_user: postgres
-  notify: Restart postgresql
+  notify: Reload postgresql
 
 - name: Flush handlers to reload/restart PostgreSQL immediately
   ansible.builtin.meta: flush_handlers
