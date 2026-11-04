@@ -4,7 +4,7 @@
 
 - name: "devops-db"
   ip: "10.11.2.113"
-  box: "hogenttin/ubuntu-26.04"
+  box: "bento/ubuntu-25.04"
 
 - name: "ansible-control"
   ip: "10.11.2.114"
