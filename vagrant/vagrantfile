@@ -66,7 +66,9 @@ def custom_synced_folders(vm, host)
   folders = host['synced_folders']
 
   folders.each do |folder|
-    vm.synced_folder folder['src'], folder['dest'], folder['options']
+    src = (folder['src_env'] && ENV[folder['src_env']]) || folder['src']
+    next if folder['optional'] && !File.directory?(File.expand_path(src))
+    vm.synced_folder src, folder['dest'], folder['options']
   end
 end
 
