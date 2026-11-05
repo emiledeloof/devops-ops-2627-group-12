@@ -1,6 +1,13 @@
 - name: "devops-local"
   ip: "10.11.2.112"
   box: "hogenttin/ubuntu-26.04"
+  memory: 3072
+  cpus: 2
+  synced_folders:
+    - src: "../../rise-dev-group-4"
+      src_env: "RISE_DEV_REPO"
+      dest: "/rise-src"
+      optional: true
 
 - name: "devops-db"
   ip: "10.11.2.113"
