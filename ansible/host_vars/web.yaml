@@ -1,6 +1,7 @@
 app_dir: /opt/rise
 app_owner: vicuser  
 app_base_url: "https://bnb1-gent01.vichogent.be" #change when domain changes
+app_base_url_test: "https://staging.bnb1-gent01.vichogent.be"
 app_env:
   ASPNETCORE_ENVIRONMENT: Production
   ConnectionStrings__DatabaseConnection: "Host={{ hostvars['db'].ansible_host }};Port=5432;Database={{ db_name }};Username={{ db_user }};Password={{ vault_db_password }}"
@@ -11,8 +12,9 @@ app_env:
   Stripe__SuccessUrl: "{{ app_base_url }}/booking/confirmation?session_id={CHECKOUT_SESSION_ID}"
   Stripe__CancelUrl: "{{ app_base_url }}/payment/cancel"
 
-# Staging (.env-test): same as app_env, except database and environment
+# Staging (.env-test): same as app_env, except database and Stripe redirect URLs
 app_env_test: "{{ app_env | combine(app_env_test_overrides) }}"
 app_env_test_overrides:
-  ASPNETCORE_ENVIRONMENT: Development
   ConnectionStrings__DatabaseConnection: "Host={{ hostvars['db'].ansible_host }};Port=5432;Database={{ db_name }}-test;Username={{ db_user }};Password={{ vault_db_password }}"
+  Stripe__SuccessUrl: "{{ app_base_url_test }}/booking/confirmation?session_id={CHECKOUT_SESSION_ID}"
+  Stripe__CancelUrl: "{{ app_base_url_test }}/payment/cancel"
