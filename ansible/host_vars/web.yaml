@@ -11,8 +11,7 @@ app_env:
   Stripe__SuccessUrl: "{{ app_base_url }}/booking/confirmation?session_id={CHECKOUT_SESSION_ID}"
   Stripe__CancelUrl: "{{ app_base_url }}/payment/cancel"
 
-# Staging (.env-test): same as app_env, except database and environment
+# Staging (.env-test): same as app_env, except database
 app_env_test: "{{ app_env | combine(app_env_test_overrides) }}"
 app_env_test_overrides:
-  ASPNETCORE_ENVIRONMENT: Development
   ConnectionStrings__DatabaseConnection: "Host={{ hostvars['db'].ansible_host }};Port=5432;Database={{ db_name }}-test;Username={{ db_user }};Password={{ vault_db_password }}"
