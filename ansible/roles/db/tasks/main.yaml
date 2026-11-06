@@ -1,13 +1,13 @@
 - name: Update apt cache and install PostgreSQL packages
   ansible.builtin.apt:
-    name: "{{ postgresql_packages }}"
+    name: "{{ db_postgresql_packages }}"
     state: present
     update_cache: true
     cache_valid_time: 3600
 
 - name: Ensure PostgreSQL service is started and enabled
   ansible.builtin.service:
-    name: "{{ postgresql_service_name }}"
+    name: "{{ db_postgresql_service_name }}"
     state: started
     enabled: true
 
@@ -20,7 +20,7 @@
 
 - name: Set PostgreSQL version from installed version
   ansible.builtin.set_fact:
-    postgresql_version: "{{ postgresql_version_dirs.files | map(attribute='path') | map('basename') | map('int') | max }}"
+    postgresql_version: "{{ db_postgresql_version_dirs.files | map(attribute='path') | map('basename') | map('int') | max }}"
 
 - name: Create database user
   community.postgresql.postgresql_user:
@@ -71,14 +71,14 @@
 - name: Set listen_addresses parameter
   community.postgresql.postgresql_alter_system:
     param: listen_addresses
-    value: "{{ postgresql_listen_addresses }}"
+    value: "{{ db_postgresql_listen_addresses }}"
   become: true
   become_user: postgres
   notify: Restart postgresql
 
 - name: Allow devops user from client IP in pg_hba.conf
   community.postgresql.postgresql_pg_hba:
-    dest: "/etc/postgresql/{{ postgresql_version }}/main/pg_hba.conf"
+    dest: "/etc/postgresql/{{ db_postgresql_version }}/main/pg_hba.conf"
     contype: host
     users: "{{ db_user }}"
     databases: "{{ db_name }},{{ db_name }}-test"
@@ -86,8 +86,9 @@
     method: scram-sha-256
     state: present
   loop:
-    - "{{ prod_ip }}"
+    - "{{ db_prod_ip }}"
     - "10.11.3.70"
+    - "10.11.3.71"
   become: true
   become_user: postgres
   notify: Reload postgresql

@@ -1,15 +1,15 @@
-postgresql_service_name: "postgresql"
-postgresql_listen_addresses: "{{ ansible_host }}"
-postgresql_port: 5432
-postgresql_version: 17  # fallback only, detected automatically from /etc/postgresql in tasks
+db_postgresql_service_name: "postgresql"
+db_postgresql_listen_addresses: "{{ ansible_host }}"
+db_postgresql_port: 5432
+db_postgresql_version: 17  # fallback only, detected automatically from /etc/postgresql in tasks
 
-postgresql_packages:
+db_postgresql_packages:
   - postgresql
   - postgresql-contrib
   - python3-psycopg2
   - acl
 
-prod_ip: "{{ hostvars['web'].ansible_host }}"
-kubectl_ip: "{{ 10.11.3.70 }}"
+db_prod_ip: "{{ hostvars['web'].ansible_host }}"
+db_kubectl_ip: "{{ 10.11.3.70 }}"
 
 db_password: "{{ vault_db_password }}"
