@@ -82,9 +82,12 @@
     contype: host
     users: "{{ db_user }}"
     databases: "{{ db_name }},{{ db_name }}-test"
-    source: "{{ prod_ip }}/32"
+    source: "{{ item }}/32"
     method: scram-sha-256
     state: present
+  loop:
+    - "{{ prod_ip }}"
+    - "10.11.3.70"
   become: true
   become_user: postgres
   notify: Reload postgresql

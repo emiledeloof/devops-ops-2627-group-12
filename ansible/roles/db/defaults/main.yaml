@@ -10,5 +10,6 @@ postgresql_packages:
   - acl
 
 prod_ip: "{{ hostvars['web'].ansible_host }}"
+kubectl_ip: "{{ 10.11.3.70 }}"
 
 db_password: "{{ vault_db_password }}"
