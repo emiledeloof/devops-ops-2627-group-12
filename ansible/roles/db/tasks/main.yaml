@@ -20,7 +20,7 @@
 
 - name: Set PostgreSQL version from installed version
   ansible.builtin.set_fact:
-    postgresql_version: "{{ db_postgresql_version_dirs.files | map(attribute='path') | map('basename') | map('int') | max }}"
+    postgresql_version: "{{ postgresql_version_dirs.files | map(attribute='path') | map('basename') | map('int') | max }}"
 
 - name: Create database user
   community.postgresql.postgresql_user:
