@@ -66,7 +66,7 @@
     - app
 
 - name: Deploy app secrets to Kubernetes
-  hosts: k8s
+  hosts: k3s
   become: true
   roles:
     - app

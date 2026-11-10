@@ -6,5 +6,5 @@ devops:
       ansible_host: "10.11.2.113"
     ansible:
       ansible_host: "10.11.2.114"
-    k8s:
+    k3s:
       ansible_host: "10.11.3.71"
