@@ -65,6 +65,13 @@
   roles:
     - app
 
+- name: Deploy app secrets to Kubernetes
+  hosts: k8s
+  become: true
+  roles:
+    - app
+    - k8s_secret
+
 - name: Install node exporter on all hosts
   hosts: all
   become: true
