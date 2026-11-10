@@ -6,3 +6,16 @@ devops:
       ansible_host: "10.11.2.113"
     ansible:
       ansible_host: "10.11.2.114"
+
+# k3s cluster. The build server `ansible` is also a worker node.
+k3s_cluster:
+  children:
+    k3s_server:
+      hosts:
+        k3s-control:
+          ansible_host: "10.11.3.71"
+    k3s_agents:
+      hosts:
+        k3s-node-1:
+          ansible_host: "10.11.3.70"
+        ansible:

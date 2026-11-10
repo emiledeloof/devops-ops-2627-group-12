@@ -9,14 +9,9 @@ db_postgresql_packages:
   - python3-psycopg2
   - acl
 
-# Kubernetes nodes running the Rise pods. Pods reach PostgreSQL from their node's IP,
-# so every node that can run a Rise pod must be listed (kubectl get nodes -o wide).
-db_k8s_node_ips: 
-  - "10.11.3.71"
-  - "10.11.3.70"
-  - "10.11.2.112"
-
-# Clients allowed to connect to the application databases (pg_hba.conf), as CIDRs.
-db_allowed_clients: "{{ db_k8s_node_ips | map('regex_replace', '$', '/32') | list }}"
+# Clients allowed to connect to the application databases (pg_hba.conf), as CIDRs:
+# `db_allowed_clients` in group_vars/all/vars.yaml. It contains every host of the inventory
+# group k3s_cluster (Rise pods reach PostgreSQL from their node's IP) plus the prod VM `web`.
+# A new Kubernetes node only has to be added to inventory.yaml.
 
 db_password: "{{ vault_db_password }}"
