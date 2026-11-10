@@ -21,6 +21,13 @@
     proto: tcp
   loop: "{{ ports }}"
 
+- name: Allow configured incoming ports
+  community.general.ufw:
+    rule: allow
+    port: "{{ item | string }}"
+    proto: udp
+  loop: "{{ ports }}"
+
 - name: Ensure UFW is enabled and starts on boot
   community.general.ufw:
     state: enabled
