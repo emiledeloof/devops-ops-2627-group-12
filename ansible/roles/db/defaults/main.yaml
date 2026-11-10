@@ -9,7 +9,14 @@ db_postgresql_packages:
   - python3-psycopg2
   - acl
 
-db_prod_ip: "{{ hostvars['web'].ansible_host }}"
-db_kubectl_ip: "{{ 10.11.3.70 }}"
+# Kubernetes nodes running the Rise pods. Pods reach PostgreSQL from their node's IP,
+# so every node that can run a Rise pod must be listed (kubectl get nodes -o wide).
+db_k8s_node_ips: 
+  - "10.11.3.71"
+  - "10.11.3.70"
+  - "10.11.2.112"
+
+# Clients allowed to connect to the application databases (pg_hba.conf), as CIDRs.
+db_allowed_clients: "{{ db_k8s_node_ips | map('regex_replace', '$', '/32') | list }}"
 
 db_password: "{{ vault_db_password }}"

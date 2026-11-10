@@ -76,19 +76,16 @@
   become_user: postgres
   notify: Restart postgresql
 
-- name: Allow devops user from client IP in pg_hba.conf
+- name: Allow application clients in pg_hba.conf
   community.postgresql.postgresql_pg_hba:
     dest: "/etc/postgresql/{{ db_postgresql_version }}/main/pg_hba.conf"
     contype: host
     users: "{{ db_user }}"
     databases: "{{ db_name }},{{ db_name }}-test"
-    source: "{{ item }}/32"
+    source: "{{ item }}"
     method: scram-sha-256
     state: present
-  loop:
-    - "{{ db_prod_ip }}"
-    - "10.11.3.70"
-    - "10.11.3.71"
+  loop: "{{ db_allowed_clients }}"
   become: true
   become_user: postgres
   notify: Reload postgresql
