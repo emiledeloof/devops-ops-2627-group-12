@@ -1,0 +1,18 @@
+- name: Install Loki
+  ansible.builtin.apt:
+    name: loki
+    state: present
+    update_cache: true
+
+- name: Ensure Loki is enabled and started
+  ansible.builtin.service:
+    name: loki
+    state: started
+    enabled: true
+
+- name: Allow Loki from the app server only
+  community.general.ufw:
+    rule: allow
+    port: "3100"
+    proto: tcp
+    src: "{{ hostvars['web'].ansible_host }}"
