@@ -1,0 +1,4 @@
+uptime_kuma_image: "louislam/uptime-kuma:2.3.0-slim"
+uptime_kuma_container: uptime-kuma
+uptime_kuma_port: 3001
+uptime_kuma_volume: uptime-kuma-data

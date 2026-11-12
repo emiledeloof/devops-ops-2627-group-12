@@ -1,0 +1,22 @@
+- name: Install the Python Docker library (needed by community.docker)
+  ansible.builtin.apt:
+    name: python3-docker
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Create the data volume for Uptime Kuma
+  community.docker.docker_volume:
+    name: "{{ uptime_kuma_volume }}"
+    state: present
+
+- name: Run the Uptime Kuma container
+  community.docker.docker_container:
+    name: "{{ uptime_kuma_container }}"
+    image: "{{ uptime_kuma_image }}"
+    state: started
+    restart_policy: unless-stopped
+    ports:
+      - "{{ uptime_kuma_port }}:3001"
+    volumes:
+      - "{{ uptime_kuma_volume }}:/app/data"

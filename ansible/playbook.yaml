@@ -48,6 +48,7 @@
         ufw_rules:
           - { port: 22, proto: tcp, comment: ssh }
           - { port: 3000, proto: tcp, comment: grafana }
+          - { port: 3001, proto: tcp, comment: uptime-kuma }
           # Also in the Kubernetes play; listed here too, so the cleanup below keeps them.
           - { port: 80, proto: tcp, comment: "k3s traefik http" }
           - { port: 443, proto: tcp, comment: "k3s traefik https" }
@@ -81,6 +82,13 @@
   become: true
   roles: 
     - docker
+
+- name: Setup Uptime Kuma status page on build server
+  hosts: ansible
+  become: true
+  tags: monitoring
+  roles:
+    - uptime_kuma
     
 - name: Deploy app environment file
   hosts: web
