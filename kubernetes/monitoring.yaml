@@ -143,8 +143,6 @@ spec:
           persistence:
             enabled: true
             size: 1Gi
-          # Write the Prometheus data source before Grafana starts instead of relying on a reload.
-          # Updating bundled plugins at startup fails (read-only) and unregisters prometheus.
           # Loki from kubernetes/loki.yaml, fed by the app's Serilog sink.
           additionalDataSources:
           - name: Loki
@@ -152,6 +150,7 @@ spec:
             type: loki
             url: http://loki.monitoring:3100
             access: proxy
+          # Updating bundled plugins at startup fails (read-only) and unregisters prometheus.
           grafana.ini:
             plugins:
               preinstall_auto_update: false

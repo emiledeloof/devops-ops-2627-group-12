@@ -6,6 +6,9 @@ Cluster configuration kept in this repository.
 | --- | --- |
 | `argocd-ingress.yaml` | makes the Argo CD web UI reachable over **plain HTTP** through Traefik: Argo CD's `server.insecure` setting, an **Ingress** and a **Middleware** |
 | `traefik-config.yaml` | a k3s `HelmChartConfig` for the bundled Traefik: `allowEmptyServices`, needed by the Rise maintenance page |
+| `monitoring.yaml` | Argo CD Application `monitoring`: kube-prometheus-stack (Prometheus, Alertmanager, Grafana, kube-state-metrics), alert rules and the Discord receiver. See [Monitoring](#monitoring) |
+| `loki.yaml` | Argo CD Application `loki`: Loki in single-binary mode, receives the Rise application logs. See [Logs](#logs-loki) |
+| `dashboards/application-logs.json` | Grafana dashboard for the Rise logs, loaded by Ansible as a ConfigMap (not a manifest) |
 
 They expect:
 
@@ -32,19 +35,32 @@ always arrives over HTTP, gets sent to `https://`, and comes back over HTTP agai
 
 ## Applying
 
-`.github/workflows/ansible.yaml` applies both files on every push to `main`, after the Ansible
-playbook. By hand:
+The Ansible role `k8s_manifests` (play "Apply cluster manifests from kubernetes/", tag `k8s`,
+host `k3s-control`) applies every `kubernetes/*.yaml` with `kubectl apply`. The ops pipeline runs
+the playbook on every push to `main`, so a merged change reaches the cluster automatically. By
+hand:
 
 ```bash
-kubectl apply -f kubernetes/traefik-config.yaml
-kubectl apply -f kubernetes/argocd-ingress.yaml
+ansible-playbook -i ansible/inventory.yaml ansible/playbook.yaml --tags k8s
 ```
+
+Before applying the manifests, the role also creates what can't be in git:
+
+| Object | Namespace | From |
+| --- | --- | --- |
+| Secret `grafana-admin` | `monitoring` | `grafana_admin_password` from `host_vars/ansible.yaml` (user `admin`) |
+| Secret `alertmanager-discord` (key `webhook-url`) | `monitoring` | vault variable `alertmanager_discord_webhook_url` |
+| ConfigMap `rise-application-logs` (label `grafana_dashboard: "1"`) | `monitoring` | `kubernetes/dashboards/application-logs.json` |
 
 It's safe to re-apply; unchanged objects are left as they are. Objects **removed** from a file
 are not deleted from the cluster: delete them with `kubectl delete`.
 
-argocd-server reads `server.insecure` only at startup. After the first apply, or after changing
-it:
+`monitoring.yaml` and `loki.yaml` only create Argo CD Applications; Argo CD then installs the Helm
+charts and keeps them in sync (`selfHeal`, `prune`). Change the values in the file, not in the
+cluster.
+
+argocd-server reads `server.insecure` only at startup. The role restarts it when
+`argocd-cmd-params-cm` changes; by hand:
 
 ```bash
 kubectl -n argocd rollout restart deploy argocd-server
@@ -121,6 +137,102 @@ The Rise app repo (`.config/base/maintenance`) needs this: its errors middleware
 into the maintenance page. Without it, requests for a Rise host with no ready pods fall through
 to the Argo CD catch-all above.
 
+## Monitoring
+
+`monitoring.yaml` installs the Helm chart
+[kube-prometheus-stack](https://github.com/prometheus-community/helm-charts/tree/main/charts/kube-prometheus-stack)
+(`90.0.0`) as release `monitoring` in namespace `monitoring`.
+
+```
+node_exporter (every host, Ansible) ─┐
+kubelet / cAdvisor, API server ──────┼─▶ Prometheus ──▶ alert rules ──▶ Alertmanager ──▶ Discord
+kube-state-metrics, CoreDNS ─────────┘        │
+                                              └──────────▶ Grafana ◀── Loki ◀── Rise (Serilog)
+```
+
+| Component | Notes |
+| --- | --- |
+| Prometheus | 10 days retention, 10Gi volume. Every series gets `cluster="rise"` (default scrape class); the dotdc dashboards filter on it |
+| node_exporter | not deployed by the chart: every host already runs it on `:9100` (Ansible role `node_exporter`, a second one would clash on the port). Prometheus finds the nodes through the Kubernetes API (`additionalScrapeConfigs`, job `node-exporter`, label `node`) |
+| kube-state-metrics | deployed by the chart; source of the `kube_deployment_*` metrics used by the Rise alerts |
+| Not scraped | kube-controller-manager, kube-scheduler, etcd, kube-proxy: embedded in k3s and not exposed separately. Their rules are off too, so they don't alert |
+| Alertmanager | config from the `AlertmanagerConfig` named `discord` (see [Alerting](#alerting)) |
+| Grafana | admin user from secret `grafana-admin`, 1Gi volume, data sources Prometheus (from the chart) and Loki |
+
+### Access
+
+| Where | URL |
+| --- | --- |
+| Private network | `http://10.11.3.71:3001` (Service type LoadBalancer on port 3001; UFW opens 3001 only on the control plane, from `10.11.0.0/16`) |
+| Later, through the reverse proxy | `monitoring.bnb1-gent01.vichogent.be` (Ingress on Traefik's `web` entrypoint is ready). When it goes live, set `grafana.ini.server.root_url` to the https URL |
+
+### Dashboards
+
+| Folder | Dashboards | Source |
+| --- | --- | --- |
+| Kubernetes | Global, Namespaces, Nodes, Pods, API server, CoreDNS | [dotdc/grafana-dashboards-kubernetes](https://github.com/dotdc/grafana-dashboards-kubernetes), downloaded at Grafana start (`master` branch, not pinned) |
+| General | Application logs | `kubernetes/dashboards/application-logs.json`, loaded through the dashboard sidecar |
+
+The chart's own ~20 dashboards are off (`defaultDashboardsEnabled: false`).
+
+### Alerting
+
+Alert rules are evaluated by Prometheus and sent by Alertmanager to Discord.
+
+Besides the chart's default rules (pods crash-looping or not ready, deployments short of
+replicas, nodes not ready, kubelet/API server down, targets down, PVCs filling up,
+`NodeSystemdServiceFailed`, …), `monitoring.yaml` adds:
+
+| Alert | Fires when | Severity |
+| --- | --- | --- |
+| `RiseDown` | `rise-server` has 0 available pods for 2 min while it should have more (planned maintenance with `replicas: 0` stays quiet) | critical |
+| `RiseDegraded` | fewer available pods than desired for 10 min | warning |
+| `RiseMaintenancePageDown` | `rise-maintenance` has no available pods for 5 min | warning |
+| `NodeExporterDown` | a node_exporter is unreachable for 5 min | critical |
+| `NodeDiskAlmostFull` / `NodeDiskFull` | < 10% free for 10 min / < 5% free for 5 min | warning / critical |
+| `NodeMemoryLow` | < 10% memory available for 10 min | warning |
+| `NodeCPUHigh` | CPU > 90% for 15 min | warning |
+
+Routing (`AlertmanagerConfig` `discord`):
+
+- grouped by `alertname` and `namespace`, first message after 30 s, repeated every 12 h while
+  firing, plus a message when resolved;
+- `Watchdog`, `InfoInhibitor` and `severity="info"` go nowhere;
+- a firing `critical` alert suppresses the `warning` of the same alert in the same namespace.
+
+The webhook URL is never in git: the Discord receiver reads key `webhook-url` from the Secret
+`alertmanager-discord`, which Ansible creates from the vault. To change the URL, edit
+`alertmanager_discord_webhook_url` with `ansible-vault edit ansible/group_vars/all/vault.yaml`
+and run the playbook.
+
+Test the whole chain by scaling staging to 0 for ~3 minutes: `RiseDown` posts to Discord, and
+posts again when it's resolved.
+
+## Logs (Loki)
+
+`loki.yaml` installs the Helm chart `loki` (`6.24.0`) as release `loki` in namespace
+`monitoring`: one pod (single-binary mode), filesystem storage on a 10Gi volume, 7 days
+retention, no gateway, caches, canary or MinIO. It receives pushes and queries on
+`http://loki.monitoring:3100`.
+
+The Rise app pushes its logs itself (Serilog sink `Serilog.Sinks.Grafana.Loki` in
+`Program.cs`) when `Loki__Url` is set. Ansible sets it only in `rise-secrets` of the cluster
+(`app_loki_url` in `group_vars/k3s_server`); on the prod VM's Docker deployment it stays empty,
+which turns the sink off.
+
+Every log line carries two labels: `app="rise"` and `env` = the ASP.NET environment
+(`Production` for production, `Staging` for staging). Useful queries in **Explore → Loki**:
+
+| What | LogQL |
+| --- | --- |
+| everything | `{app="rise"}` |
+| one environment | `{app="rise", env="Staging"}` |
+| API requests (one line per FastEndpoints call, from `GlobalResponseLogger`) | `{app="rise"} \|= "responded"` |
+| failed requests | `{app="rise"} \|= "responded" \| json StatusCode="StatusCode" \| StatusCode >= 400` |
+
+Only API calls produce `responded` lines; page loads, static files and health probes don't. With
+no API traffic the request charts on the "Application logs" dashboard stay empty.
+
 ## Troubleshooting
 
 | Symptom | Cause | Check |
@@ -130,3 +242,10 @@ to the Argo CD catch-all above.
 | UI unreachable, Traefik logs "middleware does not exist" | wrong middleware reference or Middleware not applied | `kubectl get middleware -n argocd` |
 | Login works but redirects go to `http://` | `X-Forwarded-Proto` doesn't reach Argo CD | `kubectl get middleware forwarded-https -n argocd` |
 | 502 Bad Gateway / 503 Service Unavailable | `argocd-server` isn't running | `kubectl get pods -n argocd` |
+| Argo CD sync of `monitoring` hangs on "waiting for healthy state of …" | a pod of the chart doesn't become ready; hooks only run after that | `kubectl -n monitoring get pods`, then `describe` / `logs` of the unready pod |
+| Grafana dashboards empty, Explore has no Prometheus | Grafana updated its bundled plugins at startup and failed (read-only directory), leaving the data source without a plugin (`Could not find plugin definition`) | `preinstall_auto_update: false` must be in `grafana.ini`; `kubectl -n monitoring logs deploy/monitoring-grafana -c grafana \| grep -i plugin` |
+| dotdc dashboards empty, `cluster` filter set to a value no current data has | the `cluster` label changed; old series still fill the filter | `count by (cluster) (up)` in Explore; every series should have `cluster="rise"` |
+| No Alertmanager pod, operator logs `failed to initialize from secret` | invalid Alertmanager config (e.g. a field this version doesn't know) | `kubectl -n monitoring logs deploy/monitoring-kube-prometheus-operator \| grep -i error` |
+| No Discord messages | secret `alertmanager-discord` missing or wrong URL | `kubectl -n monitoring get secret alertmanager-discord`, Alertmanager logs |
+| No logs in Loki | `Loki__Url` not in `rise-secrets` or pods not restarted, or Loki not running | `kubectl -n staging get secret rise-secrets -o jsonpath='{.data.Loki__Url}' \| base64 -d`, `kubectl -n monitoring get pods -l app.kubernetes.io/name=loki` |
+| Grafana pod stuck in `Init:` | an init container doesn't finish (e.g. a dashboard download) | `kubectl -n monitoring get pod <pod> -o jsonpath='{.status.initContainerStatuses}'` |

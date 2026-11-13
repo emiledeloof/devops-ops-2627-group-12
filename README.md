@@ -14,5 +14,5 @@ This repository contains the lab assignments for the course DevOps starting acad
 This repository is structured as follows:
 
 - [Ansible](ansible/): contains the code for ansible
-- [Kubernetes](kubernetes/): cluster configuration, currently the Traefik ingress for the Argo CD web UI ([README](kubernetes/README.md))
+- [Kubernetes](kubernetes/): cluster configuration applied by Ansible: Argo CD ingress, Traefik settings, monitoring (Prometheus, Grafana, Alertmanager → Discord) and logging (Loki) ([README](kubernetes/README.md))
 - [Vagrant](vagrant/): Contains the files required for the Vagrant local environment
