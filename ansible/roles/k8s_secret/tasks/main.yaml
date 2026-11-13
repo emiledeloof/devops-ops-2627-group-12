@@ -1,0 +1,6 @@
+- name: Create Kubernetes secrets per namespace
+  ansible.builtin.include_tasks: secret.yaml
+  loop: "{{ k8s_secrets }}"
+  loop_control:
+    loop_var: k8s_target
+    label: "{{ k8s_target.namespace }}"
