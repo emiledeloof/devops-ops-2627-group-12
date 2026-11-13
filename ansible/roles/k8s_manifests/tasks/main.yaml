@@ -35,6 +35,26 @@
   changed_when: "'unchanged' not in k8s_discord_secret.stdout"
   no_log: true
 
+- name: Load the Rise log dashboard into the cluster Grafana
+  ansible.builtin.command: kubectl apply -f -
+  args:
+    stdin: "{{ dashboard | to_json }}"
+  vars:
+    dashboard:
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: rise-application-logs
+        namespace: monitoring
+        labels:
+          grafana_dashboard: "1"
+      data:
+        application-logs.json: "{{ lookup('ansible.builtin.file', k8s_manifests_dir + '/dashboards/application-logs.json') }}"
+  environment:
+    KUBECONFIG: "{{ k8s_kubeconfig }}"
+  register: k8s_log_dashboard
+  changed_when: k8s_log_dashboard.stdout is search('created|configured')
+
 - name: Apply manifests
   ansible.builtin.command: kubectl apply -f -
   args:

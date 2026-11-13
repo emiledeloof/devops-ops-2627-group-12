@@ -14,33 +14,9 @@ spec:
       valuesObject:
         alertmanager:
           alertmanagerSpec:
-            # Mounted at /etc/alertmanager/secrets/<name>/, created by Ansible (k8s_manifests).
-            secrets:
-            - alertmanager-discord
-          config:
-            route:
-              receiver: discord
-              group_by: [alertname, namespace]
-              group_wait: 30s
-              group_interval: 5m
-              repeat_interval: 12h
-              routes:
-              - receiver: "null"
-                matchers:
-                - alertname =~ "Watchdog|InfoInhibitor"
-              - receiver: "null"
-                matchers:
-                - severity = "info"
-            inhibit_rules:
-            - source_matchers: [severity = "critical"]
-              target_matchers: [severity = "warning"]
-              equal: [alertname, namespace]
-            receivers:
-            - name: "null"
-            - name: discord
-              discord_configs:
-              - webhook_url_file: /etc/alertmanager/secrets/alertmanager-discord/webhook-url
-                send_resolved: true
+            # Main config comes from the AlertmanagerConfig in extraManifests.
+            alertmanagerConfiguration:
+              name: discord
 
         # Not used by k3s (embedded) or replaced below.
         kubeControllerManager:
@@ -160,6 +136,13 @@ spec:
             size: 1Gi
           # Write the Prometheus data source before Grafana starts instead of relying on a reload.
           # Updating bundled plugins at startup fails (read-only) and unregisters prometheus.
+          # Loki from kubernetes/loki.yaml, fed by the app's Serilog sink.
+          additionalDataSources:
+          - name: Loki
+            uid: loki
+            type: loki
+            url: http://loki.monitoring:3100
+            access: proxy
           grafana.ini:
             plugins:
               preinstall_auto_update: false
@@ -201,6 +184,45 @@ spec:
             hosts:
             - monitoring.bnb1-gent01.vichogent.be
 
+        extraManifests:
+        - apiVersion: monitoring.coreos.com/v1alpha1
+          kind: AlertmanagerConfig
+          metadata:
+            name: discord
+          spec:
+            route:
+              receiver: discord
+              groupBy: [alertname, namespace]
+              groupWait: 30s
+              groupInterval: 5m
+              repeatInterval: 12h
+              routes:
+              - receiver: "null"
+                matchers:
+                - name: alertname
+                  matchType: "=~"
+                  value: Watchdog|InfoInhibitor
+              - receiver: "null"
+                matchers:
+                - name: severity
+                  value: info
+            inhibitRules:
+            - sourceMatch:
+              - name: severity
+                value: critical
+              targetMatch:
+              - name: severity
+                value: warning
+              equal: [alertname, namespace]
+            receivers:
+            - name: "null"
+            - name: discord
+              discordConfigs:
+              # Secret created by Ansible (k8s_manifests) from the vault.
+              - apiURL:
+                  name: alertmanager-discord
+                  key: webhook-url
+                sendResolved: true
   destination:
     server: https://kubernetes.default.svc
     namespace: monitoring

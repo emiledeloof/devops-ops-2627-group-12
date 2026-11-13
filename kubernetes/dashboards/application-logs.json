@@ -2,21 +2,7 @@
   "apiVersion": "dashboard.grafana.app/v2",
   "kind": "Dashboard",
   "metadata": {
-    "name": "adqnh9v",
-    "namespace": "default",
-    "uid": "59a6727e-68f6-418f-9ddb-0c9593477b35",
-    "resourceVersion": "1794437878072008",
-    "generation": 14,
-    "creationTimestamp": "2026-11-11T13:56:31Z",
-    "labels": {
-      "grafana.app/deprecatedInternalID": "3824198859911168"
-    },
-    "annotations": {
-      "grafana.app/createdBy": "user:dg1bzwm9qwbggd",
-      "grafana.app/saved-from-ui": "Grafana v13.2.3 (90ffed056f)",
-      "grafana.app/updatedBy": "user:dg1bzwm9qwbggd",
-      "grafana.app/updatedTimestamp": "2026-11-11T22:57:58Z"
-    }
+    "name": "adqnh9v"
   },
   "spec": {
     "annotations": [
@@ -93,7 +79,7 @@
                 "showControls": false,
                 "showFieldSelector": false,
                 "showLevel": true,
-                "showTime": false,
+                "showTime": true,
                 "sortOrder": "Descending",
                 "timestampResolution": "ms",
                 "unwrappedColumns": false,
@@ -157,7 +143,7 @@
                 "showControls": false,
                 "showFieldSelector": false,
                 "showLevel": true,
-                "showTime": false,
+                "showTime": true,
                 "sortOrder": "Descending",
                 "timestampResolution": "ms",
                 "unwrappedColumns": false,
@@ -195,7 +181,7 @@
                       "spec": {
                         "direction": "backward",
                         "editorMode": "code",
-                        "expr": "{app=\"rise\", env=~\"$env\"} | json | StatusCode >= 400",
+                        "expr": "{app=\"rise\", env=~\"$env\"} |= \"responded\" | json StatusCode=\"StatusCode\" | StatusCode >= 400",
                         "queryType": "range"
                       }
                     },
@@ -221,7 +207,7 @@
                 "showControls": false,
                 "showFieldSelector": false,
                 "showLevel": true,
-                "showTime": false,
+                "showTime": true,
                 "sortOrder": "Descending",
                 "timestampResolution": "ms",
                 "unwrappedColumns": false,
@@ -373,7 +359,7 @@
                       "spec": {
                         "direction": "backward",
                         "editorMode": "code",
-                        "expr": "sum(count_over_time({app=\"rise\", env=~\"$env\"} | json | StatusCode >= 500 [1m]))",
+                        "expr": "sum(count_over_time({app=\"rise\", env=~\"$env\"} |= \"responded\" | json StatusCode=\"StatusCode\" | StatusCode >= 500 [1m]))",
                         "queryType": "range"
                       }
                     },
@@ -487,7 +473,7 @@
                       "spec": {
                         "direction": "backward",
                         "editorMode": "code",
-                        "expr": "sum by (StatusCode) (count_over_time({app=\"rise\", env=~\"$env\"} |= \"responded\" | json [5m]))",
+                        "expr": "sum by (StatusCode) (count_over_time({app=\"rise\", env=~\"$env\"} |= \"responded\" | json StatusCode=\"StatusCode\" [5m]))",
                         "queryType": "range"
                       }
                     },
@@ -667,7 +653,7 @@
       {
         "kind": "QueryVariable",
         "spec": {
-          "name": "environment",
+          "name": "env",
           "current": {
             "text": "Production",
             "value": "Production"
@@ -697,7 +683,8 @@
           "multi": false,
           "includeAll": true,
           "allValue": ".*",
-          "allowCustomValue": true
+          "allowCustomValue": true,
+          "label": "Environment"
         }
       },
       {
