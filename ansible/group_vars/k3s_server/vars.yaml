@@ -1,5 +1,6 @@
 k8s_secret_name: rise-secrets
 k8s_kubeconfig: /etc/rancher/k3s/k3s.yaml
+k8s_grafana_admin_password: "{{ hostvars['ansible'].grafana_admin_password }}"
 k8s_secrets:
   - { namespace: staging, env_file: ".env-test" }
   - { namespace: production, env_file: ".env" }

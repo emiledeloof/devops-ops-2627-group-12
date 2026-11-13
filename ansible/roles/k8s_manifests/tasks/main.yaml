@@ -1,3 +1,26 @@
+- name: Ensure namespace monitoring exists
+  ansible.builtin.shell: kubectl get namespace monitoring > /dev/null 2>&1 || kubectl create namespace monitoring
+  environment:
+    KUBECONFIG: "{{ k8s_kubeconfig }}"
+  register: k8s_monitoring_ns
+  changed_when: "'created' in k8s_monitoring_ns.stdout"
+
+# Grafana only uses this password when it creates the admin user on first start.
+- name: Create or update Grafana admin secret
+  ansible.builtin.shell: |
+    set -o pipefail
+    kubectl create secret generic grafana-admin -n monitoring \
+      --from-literal=admin-user=admin \
+      --from-literal=admin-password='{{ k8s_grafana_admin_password }}' \
+      --dry-run=client -o yaml | kubectl apply -f -
+  args:
+    executable: /bin/bash
+  environment:
+    KUBECONFIG: "{{ k8s_kubeconfig }}"
+  register: k8s_grafana_secret
+  changed_when: "'unchanged' not in k8s_grafana_secret.stdout"
+  no_log: true
+
 - name: Apply manifests
   ansible.builtin.command: kubectl apply -f -
   args:
