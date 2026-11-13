@@ -66,7 +66,7 @@ spec:
           # Updating bundled plugins at startup fails (read-only) and unregisters prometheus.
           grafana.ini:
             plugins:
-              preinstall_disabled: true
+              preinstall_auto_update: false
           # https://github.com/dotdc/grafana-dashboards-kubernetes
           dashboardProviders:
             dashboardproviders.yaml:
