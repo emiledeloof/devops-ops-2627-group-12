@@ -1,0 +1,21 @@
+- name: Apply manifests
+  ansible.builtin.command: kubectl apply -f -
+  args:
+    stdin: "{{ lookup('ansible.builtin.file', item) }}"
+  environment:
+    KUBECONFIG: "{{ k8s_kubeconfig }}"
+  register: k8s_apply
+  changed_when: k8s_apply.stdout is search('created|configured')
+  with_fileglob: "{{ k8s_manifests_dir }}/*.yaml"
+  loop_control:
+    label: "{{ item | basename }}"
+
+# argocd-server only reads argocd-cmd-params-cm at startup.
+- name: Restart argocd-server
+  ansible.builtin.command: kubectl -n argocd rollout restart deployment/argocd-server
+  environment:
+    KUBECONFIG: "{{ k8s_kubeconfig }}"
+  changed_when: true
+  when: >-
+    k8s_apply.results | map(attribute='stdout')
+    | select('search', 'configmap/argocd-cmd-params-cm (created|configured)') | list | length > 0

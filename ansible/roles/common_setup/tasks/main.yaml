@@ -37,22 +37,6 @@
   loop_control:
     label: "{{ item.0.port | default('all ports') }}/{{ item.0.proto | default('any') }} from {{ item.1 }}"
 
-- name: Remove legacy rules that opened ports to everyone
-  community.general.ufw:
-    rule: allow
-    port: "{{ item.0 | string }}"
-    proto: "{{ item.1 }}"
-    delete: true
-  loop: "{{ ufw_legacy_open_ports | product(['tcp', 'udp']) | list }}"
-  loop_control:
-    label: "{{ item.0 }}/{{ item.1 }} from anywhere"
-  when: >-
-    ufw_rules
-    | rejectattr('from', 'defined')
-    | selectattr('port', 'equalto', item.0)
-    | selectattr('proto', 'equalto', item.1)
-    | list | length == 0
-
 - name: Ensure UFW is enabled and starts on boot
   community.general.ufw:
     state: enabled

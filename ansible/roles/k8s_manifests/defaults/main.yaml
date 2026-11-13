@@ -1,0 +1,1 @@
+k8s_manifests_dir: "{{ playbook_dir }}/../kubernetes"

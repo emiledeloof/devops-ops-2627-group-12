@@ -21,7 +21,6 @@
           - { port: 22, proto: tcp, comment: ssh }
           - { port: 80, proto: tcp, comment: "rise (docker)" }
           - { port: 9100, proto: tcp, from: ["{{ monitoring_ip }}"], comment: node_exporter }
-        ufw_legacy_open_ports: [22, 80, 9100]
 
 - name: Setup UFW on database server
   hosts: db
@@ -34,7 +33,6 @@
           # Same clients as pg_hba.conf (role db): the k3s nodes and the prod VM.
           - { port: 5432, proto: tcp, from: "{{ db_allowed_clients }}", comment: postgresql }
           - { port: 9100, proto: tcp, from: ["{{ monitoring_ip }}"], comment: node_exporter }
-        ufw_legacy_open_ports: [22, 5432, 9100]
 
 # Grafana stays public (it has a login). Prometheus (9090) has no authentication and is
 # only used by Grafana on this host over localhost, so it is no longer opened. The k3s
@@ -51,9 +49,6 @@
           # Also in the Kubernetes play; listed here too, so the cleanup below keeps them.
           - { port: 80, proto: tcp, comment: "k3s traefik http" }
           - { port: 443, proto: tcp, comment: "k3s traefik https" }
-        # Removes the earlier "open to everyone" rules (tcp and udp). The restricted k3s
-        # rules from the Kubernetes play are separate rules and stay.
-        ufw_legacy_open_ports: [22, 80, 3000, 9090, 9100, 6443, 8472, 10250, 2379, 2380, 51820, 51821, 5001]
 
 - name: Setup build server
   hosts: ansible
@@ -94,6 +89,13 @@
   roles:
     - app
     - k8s_secret
+
+- name: Apply cluster manifests from kubernetes/
+  hosts: k3s-control
+  become: true
+  tags: k8s
+  roles:
+    - k8s_manifests
 
 - name: Install node exporter on all hosts
   hosts: all
