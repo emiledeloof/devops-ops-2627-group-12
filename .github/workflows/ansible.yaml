@@ -22,3 +22,8 @@ jobs:
       - name: Run Ansible playbook
         run: |
           ~/.local/bin/ansible-playbook -i ansible/inventory.yaml ansible/playbook.yaml --vault-password-file ~/.vault_pass
+
+      - name: Automatically rollout new Kube config
+        run: | 
+          kubectl apply -f kubernetes/traefik-config.yaml
+          kubectl apply -f kubernetes/argocd-ingress.yaml

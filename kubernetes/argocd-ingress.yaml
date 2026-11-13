@@ -1,13 +1,24 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argocd-cmd-params-cm
+  namespace: argocd
+  labels:
+    app.kubernetes.io/name: argocd-cmd-params-cm
+    app.kubernetes.io/part-of: argocd
+data:
+  server.insecure: "true"
+---
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: argocd-server-ingress
   namespace: argocd
   annotations:
-    traefik.ingress.kubernetes.io/router.entrypoints: web, websecure
-    traefik.ingress.kubernetes.io/router.tls: "true"
-    traefik.ingress.kubernetes.io/router.middlewares: argocd-redirect-https@kubernetescrd
+    traefik.ingress.kubernetes.io/router.entrypoints: web
+    traefik.ingress.kubernetes.io/router.middlewares: argocd-forwarded-https@kubernetescrd
 spec:
+  ingressClassName: traefik
   rules:
   - http:
       paths:
@@ -19,13 +30,13 @@ spec:
             port:
               name: http
 ---
+# TLS ends at the external proxy; Traefik would otherwise pass on X-Forwarded-Proto: http.
 apiVersion: traefik.io/v1alpha1
 kind: Middleware
 metadata:
-  name: redirect-https
+  name: forwarded-https
   namespace: argocd
 spec:
   headers:
-    sslRedirect: true
     customRequestHeaders:
       X-Forwarded-Proto: "https"
