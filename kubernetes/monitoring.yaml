@@ -32,13 +32,6 @@ spec:
             retention: 10d
             serviceMonitorSelectorNilUsesHelmValues: false
             podMonitorSelectorNilUsesHelmValues: false
-            # grafana-k8s-app expects a `cluster` label on every metric.
-            scrapeClasses:
-            - name: cluster-label
-              default: true
-              relabelings:
-              - targetLabel: cluster
-                replacement: rise
             storageSpec:
               volumeClaimTemplate:
                 spec:
@@ -57,8 +50,6 @@ spec:
                 target_label: __address__
               - source_labels: [__meta_kubernetes_node_name]
                 target_label: node
-              - target_label: cluster
-                replacement: rise
 
         grafana:
           admin:
@@ -68,20 +59,32 @@ spec:
           persistence:
             enabled: true
             size: 1Gi
-          plugins:
-          # Grafana 12+ format: <plugin id>@<version>@<zip url>
-          - k8s-app@0.11.2@https://github.com/tiithansen/grafana-k8s-app/releases/download/v0.11.2/grafana-k8s-app-v0.11.2.zip
-          grafana.ini:
-            plugins:
-              allow_loading_unsigned_plugins: k8s-app
-            navigation.app_sections:
-              k8s-app: infrastructure
-          extraConfigmapMounts:
-          - name: k8s-app-provisioning
-            configMap: grafana-k8s-app-provisioning
-            mountPath: /etc/grafana/provisioning/plugins/k8s-app.yaml
-            subPath: k8s-app.yaml
-            readOnly: true
+          # https://github.com/dotdc/grafana-dashboards-kubernetes
+          dashboardProviders:
+            dashboardproviders.yaml:
+              apiVersion: 1
+              providers:
+              - name: dotdc
+                orgId: 1
+                folder: Kubernetes
+                type: file
+                disableDeletion: true
+                options:
+                  path: /var/lib/grafana/dashboards/dotdc
+          dashboards:
+            dotdc:
+              k8s-views-global:
+                url: https://raw.githubusercontent.com/dotdc/grafana-dashboards-kubernetes/master/dashboards/k8s-views-global.json
+              k8s-views-namespaces:
+                url: https://raw.githubusercontent.com/dotdc/grafana-dashboards-kubernetes/master/dashboards/k8s-views-namespaces.json
+              k8s-views-nodes:
+                url: https://raw.githubusercontent.com/dotdc/grafana-dashboards-kubernetes/master/dashboards/k8s-views-nodes.json
+              k8s-views-pods:
+                url: https://raw.githubusercontent.com/dotdc/grafana-dashboards-kubernetes/master/dashboards/k8s-views-pods.json
+              k8s-system-api-server:
+                url: https://raw.githubusercontent.com/dotdc/grafana-dashboards-kubernetes/master/dashboards/k8s-system-api-server.json
+              k8s-system-coredns:
+                url: https://raw.githubusercontent.com/dotdc/grafana-dashboards-kubernetes/master/dashboards/k8s-system-coredns.json
           # http://<control plane IP>:3001, see k3s_server_ufw_rules.
           service:
             type: LoadBalancer
@@ -94,18 +97,6 @@ spec:
             hosts:
             - monitoring.bnb1-gent01.vichogent.be
 
-        extraManifests:
-        - apiVersion: v1
-          kind: ConfigMap
-          metadata:
-            name: grafana-k8s-app-provisioning
-          data:
-            k8s-app.yaml: |
-              apiVersion: 1
-              apps:
-              - type: k8s-app
-                org_id: 1
-                disabled: false
   destination:
     server: https://kubernetes.default.svc
     namespace: monitoring
