@@ -1,0 +1,22 @@
+# Overrides values of the Traefik Helm chart that k3s installs itself (kube-system).
+# k3s' helm-controller merges this into its own chart and re-deploys Traefik.
+#
+# Apply:  kubectl apply -f kubernetes/traefik-config.yaml
+# Check:  kubectl -n kube-system get deploy traefik -o yaml | grep allowEmptyServices
+#
+# allowEmptyServices: by default Traefik drops the whole router of an Ingress whose Service
+# has no ready pods, so visitors get a bare 404 and middlewares never run. With this on, the
+# router stays and Traefik answers 503, which the app repo's `maintenance` errors middleware
+# (rise-dev-group-4: .config/base/maintenance) turns into the maintenance page.
+apiVersion: helm.cattle.io/v1
+kind: HelmChartConfig
+metadata:
+  name: traefik
+  namespace: kube-system
+spec:
+  valuesContent: |-
+    providers:
+      kubernetesIngress:
+        allowEmptyServices: true
+      kubernetesCRD:
+        allowEmptyServices: true
