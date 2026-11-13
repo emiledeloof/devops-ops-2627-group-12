@@ -109,6 +109,7 @@
   roles:
     - prometheus
     - grafana
+    - loki
 
 - name: Setup offsite backup target on build server
   hosts: ansible
