@@ -5,8 +5,8 @@
     "name": "adsgz2w",
     "namespace": "default",
     "uid": "41559649-df84-4927-aebd-d57e5d80fb32",
-    "resourceVersion": "1794440823811009",
-    "generation": 18,
+    "resourceVersion": "1794564687914984",
+    "generation": 19,
     "creationTimestamp": "2026-11-11T13:07:27Z",
     "labels": {
       "grafana.app/deprecatedInternalID": "3811849876828160"
@@ -15,7 +15,7 @@
       "grafana.app/createdBy": "user:dg1bzwm9qwbggd",
       "grafana.app/saved-from-ui": "Grafana v13.2.3 (90ffed056f)",
       "grafana.app/updatedBy": "user:dg1bzwm9qwbggd",
-      "grafana.app/updatedTimestamp": "2026-11-11T23:47:03Z"
+      "grafana.app/updatedTimestamp": "2026-11-13T10:11:27Z"
     }
   },
   "spec": {
@@ -1040,16 +1040,16 @@
               "title": "Logs",
               "collapse": false,
               "layout": {
-                "kind": "AutoGridLayout",
+                "kind": "GridLayout",
                 "spec": {
-                  "maxColumnCount": 3,
-                  "columnWidthMode": "standard",
-                  "rowHeightMode": "standard",
-                  "fillScreen": true,
                   "items": [
                     {
-                      "kind": "AutoGridLayoutItem",
+                      "kind": "GridLayoutItem",
                       "spec": {
+                        "x": 0,
+                        "y": 0,
+                        "width": 24,
+                        "height": 11,
                         "element": {
                           "kind": "ElementReference",
                           "name": "panel-6"
@@ -1057,8 +1057,12 @@
                       }
                     },
                     {
-                      "kind": "AutoGridLayoutItem",
+                      "kind": "GridLayoutItem",
                       "spec": {
+                        "x": 0,
+                        "y": 11,
+                        "width": 24,
+                        "height": 10,
                         "element": {
                           "kind": "ElementReference",
                           "name": "panel-7"
@@ -1066,8 +1070,12 @@
                       }
                     },
                     {
-                      "kind": "AutoGridLayoutItem",
+                      "kind": "GridLayoutItem",
                       "spec": {
+                        "x": 0,
+                        "y": 21,
+                        "width": 24,
+                        "height": 12,
                         "element": {
                           "kind": "ElementReference",
                           "name": "panel-8"
