@@ -106,6 +106,13 @@ spec:
             retention: 10d
             serviceMonitorSelectorNilUsesHelmValues: false
             podMonitorSelectorNilUsesHelmValues: false
+            # The dotdc dashboards filter on a `cluster` label.
+            scrapeClasses:
+            - name: cluster-label
+              default: true
+              relabelings:
+              - targetLabel: cluster
+                replacement: rise
             storageSpec:
               volumeClaimTemplate:
                 spec:
@@ -124,6 +131,8 @@ spec:
                 target_label: __address__
               - source_labels: [__meta_kubernetes_node_name]
                 target_label: node
+              - target_label: cluster
+                replacement: rise
 
         grafana:
           defaultDashboardsEnabled: false
