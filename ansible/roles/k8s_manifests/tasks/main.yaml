@@ -21,6 +21,20 @@
   changed_when: "'unchanged' not in k8s_grafana_secret.stdout"
   no_log: true
 
+- name: Create or update Alertmanager Discord webhook secret
+  ansible.builtin.shell: |
+    set -o pipefail
+    kubectl create secret generic alertmanager-discord -n monitoring \
+      --from-literal=webhook-url='{{ alertmanager_discord_webhook_url }}' \
+      --dry-run=client -o yaml | kubectl apply -f -
+  args:
+    executable: /bin/bash
+  environment:
+    KUBECONFIG: "{{ k8s_kubeconfig }}"
+  register: k8s_discord_secret
+  changed_when: "'unchanged' not in k8s_discord_secret.stdout"
+  no_log: true
+
 - name: Apply manifests
   ansible.builtin.command: kubectl apply -f -
   args:

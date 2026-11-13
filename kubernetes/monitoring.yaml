@@ -12,9 +12,37 @@ spec:
     helm:
       releaseName: monitoring
       valuesObject:
-        # Not used by k3s (embedded) or replaced below.
         alertmanager:
-          enabled: false
+          alertmanagerSpec:
+            # Mounted at /etc/alertmanager/secrets/<name>/, created by Ansible (k8s_manifests).
+            secrets:
+            - alertmanager-discord
+          config:
+            route:
+              receiver: discord
+              group_by: [alertname, namespace]
+              group_wait: 30s
+              group_interval: 5m
+              repeat_interval: 12h
+              routes:
+              - receiver: "null"
+                matchers:
+                - alertname =~ "Watchdog|InfoInhibitor"
+              - receiver: "null"
+                matchers:
+                - severity = "info"
+            inhibit_rules:
+            - source_matchers: [severity = "critical"]
+              target_matchers: [severity = "warning"]
+              equal: [alertname, namespace]
+            receivers:
+            - name: "null"
+            - name: discord
+              discord_configs:
+              - webhook_url_file: /etc/alertmanager/secrets/alertmanager-discord/webhook-url
+                send_resolved: true
+
+        # Not used by k3s (embedded) or replaced below.
         kubeControllerManager:
           enabled: false
         kubeScheduler:
@@ -26,6 +54,76 @@ spec:
         # Every node already runs node_exporter on :9100 (Ansible role node_exporter).
         nodeExporter:
           enabled: false
+        defaultRules:
+          rules:
+            etcd: false
+            kubeControllerManager: false
+            kubeSchedulerAlerting: false
+            kubeSchedulerRecording: false
+            kubeProxy: false
+
+        additionalPrometheusRulesMap:
+          nodes:
+            groups:
+            - name: nodes
+              rules:
+              - alert: NodeExporterDown
+                expr: up{job="node-exporter"} == 0
+                for: 5m
+                labels: {severity: critical}
+                annotations:
+                  summary: "node_exporter on {{ $labels.node }} is unreachable"
+              - alert: NodeDiskAlmostFull
+                expr: node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs"} / node_filesystem_size_bytes < 0.10
+                for: 10m
+                labels: {severity: warning}
+                annotations:
+                  summary: "{{ $labels.mountpoint }} on {{ $labels.node }} has {{ $value | humanizePercentage }} free"
+              - alert: NodeDiskFull
+                expr: node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs"} / node_filesystem_size_bytes < 0.05
+                for: 5m
+                labels: {severity: critical}
+                annotations:
+                  summary: "{{ $labels.mountpoint }} on {{ $labels.node }} has {{ $value | humanizePercentage }} free"
+              - alert: NodeMemoryLow
+                expr: node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.10
+                for: 10m
+                labels: {severity: warning}
+                annotations:
+                  summary: "{{ $labels.node }} has {{ $value | humanizePercentage }} memory available"
+              - alert: NodeCPUHigh
+                expr: 1 - avg by (node) (rate(node_cpu_seconds_total{mode="idle"}[5m])) > 0.90
+                for: 15m
+                labels: {severity: warning}
+                annotations:
+                  summary: "{{ $labels.node }} CPU at {{ $value | humanizePercentage }}"
+          rise:
+            groups:
+            - name: rise
+              rules:
+              # `spec > 0` keeps planned maintenance (replicas: 0) quiet.
+              - alert: RiseDown
+                expr: |
+                  kube_deployment_status_replicas_available{deployment="rise-server"} == 0
+                  and on (namespace, deployment) kube_deployment_spec_replicas > 0
+                for: 2m
+                labels: {severity: critical}
+                annotations:
+                  summary: "Rise in {{ $labels.namespace }} has no available pods, visitors see the maintenance page"
+              - alert: RiseDegraded
+                expr: |
+                  kube_deployment_status_replicas_available{deployment="rise-server"}
+                  < on (namespace, deployment) kube_deployment_spec_replicas
+                for: 10m
+                labels: {severity: warning}
+                annotations:
+                  summary: "Rise in {{ $labels.namespace }} runs {{ $value }} of its desired pods"
+              - alert: RiseMaintenancePageDown
+                expr: kube_deployment_status_replicas_available{deployment="rise-maintenance"} == 0
+                for: 5m
+                labels: {severity: warning}
+                annotations:
+                  summary: "Maintenance page in {{ $labels.namespace }} has no available pods"
 
         prometheus:
           prometheusSpec:
