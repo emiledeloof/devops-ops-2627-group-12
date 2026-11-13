@@ -154,6 +154,8 @@ spec:
           grafana.ini:
             plugins:
               preinstall_auto_update: false
+            server:
+              root_url: https://monitoring.bnb1-gent01.vichogent.be
           # https://github.com/dotdc/grafana-dashboards-kubernetes
           dashboardProviders:
             dashboardproviders.yaml:
