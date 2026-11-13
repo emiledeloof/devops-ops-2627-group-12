@@ -59,6 +59,14 @@ spec:
           persistence:
             enabled: true
             size: 1Gi
+          # Write the Prometheus data source before Grafana starts instead of relying on a reload.
+          sidecar:
+            datasources:
+              initDatasources: true
+          # Updating bundled plugins at startup fails (read-only) and unregisters prometheus.
+          grafana.ini:
+            plugins:
+              preinstall_disabled: true
           # https://github.com/dotdc/grafana-dashboards-kubernetes
           dashboardProviders:
             dashboardproviders.yaml:
