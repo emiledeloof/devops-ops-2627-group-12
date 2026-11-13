@@ -1,45 +1,59 @@
+# Runs first: the build server is also a k3s node, and its restricted cluster rules must
+# exist before the play below removes the old rules that opened those ports to everyone.
+# Rules: group_vars/k3s_cluster/vars.yaml
+- name: Setup UFW on Kubernetes nodes
+  hosts: k3s_cluster
+  become: true
+  roles:
+    - role: common_setup
+      vars:
+        ufw_rules: >-
+          {{ k3s_node_ufw_rules
+             + (k3s_server_ufw_rules if inventory_hostname in groups['k3s_server'] else []) }}
+
 - name: Setup UFW on production server
   hosts: web
   become: true
   roles:
     - role: common_setup
-      vars: 
-        ports:
-          - 22
-          - 80
-          - 9100
+      vars:
+        ufw_rules:
+          - { port: 22, proto: tcp, comment: ssh }
+          - { port: 80, proto: tcp, comment: "rise (docker)" }
+          - { port: 9100, proto: tcp, from: ["{{ monitoring_ip }}"], comment: node_exporter }
+        ufw_legacy_open_ports: [22, 80, 9100]
 
 - name: Setup UFW on database server
   hosts: db
   become: true
   roles:
     - role: common_setup
-      vars: 
-        ports:
-          - 22
-          - 5432
-          - 9100
+      vars:
+        ufw_rules:
+          - { port: 22, proto: tcp, comment: ssh }
+          # Same clients as pg_hba.conf (role db): the k3s nodes and the prod VM.
+          - { port: 5432, proto: tcp, from: "{{ db_allowed_clients }}", comment: postgresql }
+          - { port: 9100, proto: tcp, from: ["{{ monitoring_ip }}"], comment: node_exporter }
+        ufw_legacy_open_ports: [22, 5432, 9100]
 
+# Grafana stays public (it has a login). Prometheus (9090) has no authentication and is
+# only used by Grafana on this host over localhost, so it is no longer opened. The k3s
+# ports of this host come from the play "Setup UFW on Kubernetes nodes".
 - name: Setup UFW on build server
   hosts: ansible
   become: true
   roles:
     - role: common_setup
-      vars: 
-        ports:
-          - 22
-          - 3000
-          - 9090
-          - 9100
-          - 80
-          - 6443
-          - 8472
-          - 10250
-          - 2379
-          - 2380
-          - 51820
-          - 51821
-          - 5001
+      vars:
+        ufw_rules:
+          - { port: 22, proto: tcp, comment: ssh }
+          - { port: 3000, proto: tcp, comment: grafana }
+          # Also in the Kubernetes play; listed here too, so the cleanup below keeps them.
+          - { port: 80, proto: tcp, comment: "k3s traefik http" }
+          - { port: 443, proto: tcp, comment: "k3s traefik https" }
+        # Removes the earlier "open to everyone" rules (tcp and udp). The restricted k3s
+        # rules from the Kubernetes play are separate rules and stay.
+        ufw_legacy_open_ports: [22, 80, 3000, 9090, 9100, 6443, 8472, 10250, 2379, 2380, 51820, 51821, 5001]
 
 - name: Setup build server
   hosts: ansible
@@ -75,7 +89,7 @@
     - app
 
 - name: Deploy app secrets to Kubernetes
-  hosts: k3s
+  hosts: k3s-control
   become: true
   roles:
     - app

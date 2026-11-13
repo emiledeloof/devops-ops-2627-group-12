@@ -1,0 +1,39 @@
+# Firewall rules for every k3s node, used by the play "Setup UFW on Kubernetes nodes".
+# Based on the k3s networking requirements:
+# https://docs.k3s.io/installation/requirements#networking
+
+# k3s defaults; change these only if the cluster was installed with --cluster-cidr /
+# --service-cidr.
+k3s_pod_cidr: "10.42.0.0/16"
+k3s_service_cidr: "10.43.0.0/16"
+
+# Machines outside the cluster that use kubectl / the Kubernetes API (port 6443 on the
+# control plane), e.g. the GitHub runner with the `kubectl` label and admins' machines.
+# The API requires client certificates or tokens, but it shouldn't be reachable from the
+# internet. Narrow this down to the actual hosts when you know them.
+k3s_api_clients:
+  - "10.11.0.0/16"
+
+# Rules for every node.
+k3s_node_ufw_rules:
+  - { port: 22, proto: tcp, comment: ssh }
+  # Traefik, exposed on every node by k3s' ServiceLB: Rise staging/production, Argo CD UI.
+  - { port: 80, proto: tcp, comment: "k3s traefik http" }
+  - { port: 443, proto: tcp, comment: "k3s traefik https" }
+  # flannel VXLAN: all pod traffic between nodes. Unauthenticated, never open it publicly.
+  - { port: 8472, proto: udp, from: "{{ k3s_node_ips }}", comment: "k3s flannel vxlan" }
+  # kubelet API: logs/exec/port-forward and metrics-server. Can run commands in pods.
+  - { port: 10250, proto: tcp, from: "{{ k3s_node_ips }}", comment: "k3s kubelet" }
+  # Pods and Services talking to the node itself (e.g. CoreDNS, metrics-server, ServiceLB).
+  - { from: ["{{ k3s_pod_cidr }}"], comment: "k3s pods" }
+  - { from: ["{{ k3s_service_cidr }}"], comment: "k3s services" }
+  - { port: 9100, proto: tcp, from: ["{{ monitoring_ip }}"], comment: "node_exporter" }
+
+# Extra rules for the control plane (group k3s_server).
+# Not opened because they aren't used in this cluster:
+#   2379-2380/tcp  embedded etcd, only with more than one server node (HA)
+#   51820-51821/udp flannel WireGuard, only with --flannel-backend=wireguard-native
+#   5001/tcp       Spegel embedded registry, only with --embedded-registry
+k3s_server_ufw_rules:
+  # Kubernetes API and k3s supervisor: agents join and talk to the API through it.
+  - { port: 6443, proto: tcp, from: "{{ (k3s_node_ips + k3s_api_clients) | unique }}", comment: "k3s api" }

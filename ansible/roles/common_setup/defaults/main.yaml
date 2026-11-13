@@ -1,6 +1,17 @@
-ports:
-  - 22
-
 # Default firewall policy
 ufw_default_incoming_policy: reject
 ufw_default_outgoing_policy: allow
+
+# Incoming firewall rules. Each rule:
+#   port:    port or range ("2379:2380"); leave out to allow every port from `from`
+#   proto:   tcp | udp | any (default: any when `port` is left out, otherwise required)
+#   from:    list of IPs/CIDRs allowed to connect; leave out to allow everyone
+#   comment: shown in `ufw status`
+# Only open a port to everyone when it really is a public service (SSH, HTTP/HTTPS).
+ufw_rules:
+  - { port: 22, proto: tcp, comment: ssh }
+
+# Ports that an earlier version of this role opened to everyone, on both tcp and udp.
+# Those "allow <port> from anywhere" rules are deleted, except the ones that are still in
+# `ufw_rules` without `from`. Restricted replacements come from `ufw_rules`.
+ufw_legacy_open_ports: []
