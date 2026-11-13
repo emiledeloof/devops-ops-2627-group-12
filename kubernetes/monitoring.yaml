@@ -69,7 +69,8 @@ spec:
             enabled: true
             size: 1Gi
           plugins:
-          - https://github.com/tiithansen/grafana-k8s-app/releases/download/v0.11.2/grafana-k8s-app-v0.11.2.zip;grafana-k8s-app
+          # Grafana 12+ format: <plugin id>@<version>@<zip url>
+          - k8s-app@0.11.2@https://github.com/tiithansen/grafana-k8s-app/releases/download/v0.11.2/grafana-k8s-app-v0.11.2.zip
           grafana.ini:
             plugins:
               allow_loading_unsigned_plugins: k8s-app
