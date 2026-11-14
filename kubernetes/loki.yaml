@@ -35,6 +35,9 @@ spec:
             delete_request_store: filesystem
         singleBinary:
           replicas: 1
+          # Volume on the data disk, see the Ansible role k3s_storage.
+          nodeSelector:
+            rise/storage: data
           persistence:
             size: 10Gi
         backend:

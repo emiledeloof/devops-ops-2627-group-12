@@ -208,6 +208,23 @@ and run the playbook.
 Test the whole chain by scaling staging to 0 for ~3 minutes: `RiseDown` posts to Discord, and
 posts again when it's resolved.
 
+## Storage
+
+Volumes use k3s' `local-path` storage: a folder on one node under
+`/var/lib/rancher/k3s/storage`. On the nodes in the inventory group `k3s_storage` (dpo-18 =
+`ansible`, dpo-54 = `k3s-control`) the Ansible role `k3s_storage` bind-mounts
+`/home/vicuser/k3s-storage` (on the 50GB data disk) at that path and labels the node
+`rise/storage=data`. Grafana, Prometheus and Loki have `nodeSelector: rise/storage: data`, so
+their volumes are always created on the data disk. dpo-53 (`k3s-node-1`) has no data disk and
+runs none of them.
+
+A volume stays on the node it was created on; its pod can only run there. To see where they
+are:
+
+```bash
+kubectl get pv -o custom-columns='CLAIM:.spec.claimRef.name,NODE:.spec.nodeAffinity.required.nodeSelectorTerms[0].matchExpressions[0].values[0],PATH:.spec.local.path,SIZE:.spec.capacity.storage'
+```
+
 ## Logs (Loki)
 
 `loki.yaml` installs the Helm chart `loki` (`6.24.0`) as release `loki` in namespace

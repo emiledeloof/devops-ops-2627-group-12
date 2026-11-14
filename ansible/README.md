@@ -17,6 +17,7 @@ ansible-playbook
 | --- | --- | --- |
 | `k8s_secret` | `k3s-control` | creates `rise-secrets` in `staging` and `production` from the app env files and restarts `rise-server` when it changed |
 | `k8s_manifests` | `k3s-control` (tag `k8s`) | creates the secrets `grafana-admin` and `alertmanager-discord` and the log dashboard ConfigMap, then applies every `kubernetes/*.yaml` (see [kubernetes/README.md](../kubernetes/README.md)) |
+| `k3s_storage` | group `k3s_storage` (tags `k8s`, `storage`) | bind-mounts `/home/vicuser/k3s-storage` (data disk) at `/var/lib/rancher/k3s/storage` and labels the node `rise/storage=data` |
 | `common_setup` | all | UFW rules, and stops/masks `openipmi` (the VMs have no IPMI hardware, the failed service triggered `NodeSystemdServiceFailed`) |
 
 Variables used by these roles:

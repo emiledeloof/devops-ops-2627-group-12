@@ -90,6 +90,13 @@
     - app
     - k8s_secret
 
+- name: Put k3s volumes on the data disk
+  hosts: k3s_storage
+  become: true
+  tags: [k8s, storage]
+  roles:
+    - k3s_storage
+
 - name: Apply cluster manifests from kubernetes/
   hosts: k3s-control
   become: true

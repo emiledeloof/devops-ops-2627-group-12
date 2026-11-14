@@ -104,6 +104,9 @@ spec:
         prometheus:
           prometheusSpec:
             retention: 10d
+            # Volume on the data disk, see the Ansible role k3s_storage.
+            nodeSelector:
+              rise/storage: data
             serviceMonitorSelectorNilUsesHelmValues: false
             podMonitorSelectorNilUsesHelmValues: false
             # The dotdc dashboards filter on a `cluster` label.
@@ -143,6 +146,8 @@ spec:
           persistence:
             enabled: true
             size: 1Gi
+          nodeSelector:
+            rise/storage: data
           # Loki from kubernetes/loki.yaml, fed by the app's Serilog sink.
           additionalDataSources:
           - name: Loki
