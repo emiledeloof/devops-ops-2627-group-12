@@ -148,6 +148,9 @@ spec:
             size: 1Gi
           nodeSelector:
             rise/storage: data
+          # Never two Grafanas on the same SQLite database during a rollout.
+          deploymentStrategy:
+            type: Recreate
           # Loki from kubernetes/loki.yaml, fed by the app's Serilog sink.
           additionalDataSources:
           - name: Loki
