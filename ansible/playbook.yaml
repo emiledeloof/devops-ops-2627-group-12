@@ -50,6 +50,27 @@
           - { port: 80, proto: tcp, comment: "k3s traefik http" }
           - { port: 443, proto: tcp, comment: "k3s traefik https" }
 
+- name: Install k3s server
+  hosts: k3s_server
+  become: true
+  tags: k3s
+  roles:
+    - k3s
+
+- name: Join the k3s agents
+  hosts: k3s_agents
+  become: true
+  tags: k3s
+  roles:
+    - k3s
+
+- name: Install Argo CD
+  hosts: k3s_server
+  become: true
+  tags: [k3s, argocd]
+  roles:
+    - argocd
+
 - name: Setup build server
   hosts: ansible
   become: true

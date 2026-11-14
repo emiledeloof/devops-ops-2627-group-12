@@ -1,0 +1,12 @@
+# Same source as vagrant/provisioning/kubectl.sh. Pin a release (e.g. v3.1.0) to make installs reproducible.
+argocd_version: v3.6.1
+argocd_install_url: "https://raw.githubusercontent.com/argoproj/argo-cd/{{ argocd_version }}/manifests/install.yaml"
+argocd_kubeconfig: /etc/rancher/k3s/k3s.yaml
+
+# Git repositories Argo CD needs credentials for, e.g. after a rebuild:
+#   - { name: rise-dev, url: "git@github.com:emiledeloof/rise-dev-group-4.git", ssh_private_key: "{{ vault_argocd_rise_ssh_key }}" }
+# The running cluster already has this repo as secret repo-1608328438, so the default is empty.
+argocd_repositories: 
+  - name: rise-dev
+    url: git@github.com:emiledeloof/rise-dev-group-4.git"
+    ssh_private_key: "{{ vault_argocd_rise_ssh_key }}"
