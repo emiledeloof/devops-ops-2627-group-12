@@ -672,40 +672,22 @@
     "title": "Application logs",
     "variables": [
       {
-        "kind": "QueryVariable",
+        "kind": "CustomVariable",
         "spec": {
           "name": "env",
+          "label": "Environment",
+          "query": "Production,Staging",
           "current": {
-            "text": "Production",
-            "value": "Production"
+            "text": "All",
+            "value": "$__all"
           },
-          "hide": "dontHide",
-          "refresh": "onDashboardLoad",
-          "skipUrlSync": false,
-          "query": {
-            "kind": "DataQuery",
-            "group": "loki",
-            "version": "v0",
-            "datasource": {
-              "name": "loki"
-            },
-            "spec": {
-              "label": "env",
-              "refId": "LokiVariableQueryEditor-VariableQuery",
-              "stream": "{app=\"rise\"}",
-              "type": 1
-            }
-          },
-          "regex": "",
-          "regexApplyTo": "value",
-          "sort": "disabled",
-          "definition": "",
           "options": [],
           "multi": false,
           "includeAll": true,
           "allValue": ".*",
           "allowCustomValue": true,
-          "label": "Environment"
+          "hide": "dontHide",
+          "skipUrlSync": false
         }
       },
       {
