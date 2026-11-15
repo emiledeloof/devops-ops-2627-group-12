@@ -11,3 +11,8 @@ spec:
         allowEmptyServices: true
       kubernetesCRD:
         allowEmptyServices: true
+    # One JSON line per request on stdout, collected into Loki by Alloy.
+    logs:
+      access:
+        enabled: true
+        format: json

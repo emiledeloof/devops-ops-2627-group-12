@@ -1,1 +1,6 @@
 k8s_manifests_dir: "{{ playbook_dir }}/../kubernetes"
+
+# JSON files in kubernetes/dashboards/, each loaded as a ConfigMap for the Grafana sidecar.
+k8s_grafana_dashboards:
+  - { name: rise-application-logs, file: application-logs.json }
+  - { name: cluster-logs, file: cluster-logs.json }

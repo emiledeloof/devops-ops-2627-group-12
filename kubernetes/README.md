@@ -5,10 +5,11 @@ Cluster configuration kept in this repository.
 | File | Contents |
 | --- | --- |
 | `argocd-ingress.yaml` | makes the Argo CD web UI reachable over **plain HTTP** through Traefik: Argo CD's `server.insecure` setting, an **Ingress** and a **Middleware** |
-| `traefik-config.yaml` | a k3s `HelmChartConfig` for the bundled Traefik: `allowEmptyServices`, needed by the Rise maintenance page |
+| `traefik-config.yaml` | a k3s `HelmChartConfig` for the bundled Traefik: `allowEmptyServices`, needed by the Rise maintenance page, and JSON access logs |
 | `monitoring.yaml` | Argo CD Application `monitoring`: kube-prometheus-stack (Prometheus, Alertmanager, Grafana, kube-state-metrics), alert rules and the Discord receiver. See [Monitoring](#monitoring) |
-| `loki.yaml` | Argo CD Application `loki`: Loki in single-binary mode, receives the Rise application logs. See [Logs](#logs-loki) |
-| `dashboards/application-logs.json` | Grafana dashboard for the Rise logs, loaded by Ansible as a ConfigMap (not a manifest) |
+| `loki.yaml` | Argo CD Application `loki`: Loki in single-binary mode, stores the logs. See [Logs](#logs-loki) |
+| `alloy.yaml` | Argo CD Application `alloy`: Grafana Alloy on every node, sends the logs of the cluster's pods to Loki. See [Cluster logs](#cluster-logs-alloy) |
+| `dashboards/*.json` | Grafana dashboards for the logs, loaded by Ansible as ConfigMaps (not manifests) |
 
 They expect:
 
@@ -50,7 +51,7 @@ Before applying the manifests, the role also creates what can't be in git:
 | --- | --- | --- |
 | Secret `grafana-admin` | `monitoring` | `grafana_admin_password` from `host_vars/ansible.yaml` (user `admin`) |
 | Secret `alertmanager-discord` (key `webhook-url`) | `monitoring` | vault variable `alertmanager_discord_webhook_url` |
-| ConfigMap `rise-application-logs` (label `grafana_dashboard: "1"`) | `monitoring` | `kubernetes/dashboards/application-logs.json` |
+| ConfigMaps `rise-application-logs`, `cluster-logs` (label `grafana_dashboard: "1"`) | `monitoring` | `kubernetes/dashboards/*.json`, listed in `k8s_grafana_dashboards` (role defaults) |
 
 It's safe to re-apply; unchanged objects are left as they are. Objects **removed** from a file
 are not deleted from the cluster: delete them with `kubectl delete`.
@@ -132,6 +133,7 @@ k3s installs Traefik with its own Helm chart; a `HelmChartConfig` named `traefik
 | --- | --- |
 | `providers.kubernetesIngress.allowEmptyServices: true` | an Ingress whose Service has no ready pods keeps its router and gets a 503, instead of being dropped (404) |
 | `providers.kubernetesCRD.allowEmptyServices: true` | the same for Traefik's own CRDs |
+| `logs.access.enabled: true`, `logs.access.format: json` | one JSON line per request on stdout; Alloy sends it to Loki (dashboard "Cluster logs") |
 
 The Rise app repo (`.config/base/maintenance`) needs this: its errors middleware turns that 503
 into the maintenance page. Without it, requests for a Rise host with no ready pods fall through
@@ -175,6 +177,7 @@ kube-state-metrics, CoreDNS ─────────┘        │
 | Kubernetes | Global, Namespaces, Nodes, Pods, API server, CoreDNS | [dotdc/grafana-dashboards-kubernetes](https://github.com/dotdc/grafana-dashboards-kubernetes), downloaded at Grafana start (`master` branch, not pinned) |
 | Databases | PostgreSQL Exporter | [grafana.com 14114](https://grafana.com/grafana/dashboards/14114), revision 1 |
 | General | Application logs | `kubernetes/dashboards/application-logs.json`, loaded through the dashboard sidecar |
+| General | Cluster logs | `kubernetes/dashboards/cluster-logs.json`, loaded through the dashboard sidecar |
 
 The chart's own ~20 dashboards are off (`defaultDashboardsEnabled: false`).
 
@@ -257,6 +260,45 @@ Every log line carries two labels: `app="rise"` and `env` = the ASP.NET environm
 Only API calls produce `responded` lines; page loads, static files and health probes don't. With
 no API traffic the request charts on the "Application logs" dashboard stay empty.
 
+## Cluster logs (Alloy)
+
+`alloy.yaml` installs the Helm chart `alloy` (`1.14.4`, Alloy `v1.21.3`) as release `alloy` in
+namespace `monitoring`: a DaemonSet, so one pod per node. Each pod finds the pods on its own node
+through the Kubernetes API, reads their log files under `/var/log/pods` (hostPath `/var/log`), parses
+the CRI format and pushes the lines to `http://loki.monitoring:3100`.
+
+```
+pod stdout/stderr ──▶ /var/log/pods/<ns>_<pod>_<uid>/<container>/*.log ──▶ Alloy (same node) ──▶ Loki
+```
+
+Namespaces `staging` and `production` are **skipped**: Rise already pushes its own logs (see above),
+collecting them again would store everything twice.
+
+| Label | Value |
+| --- | --- |
+| `source` | always `cluster` (Rise's own logs don't have it) |
+| `namespace`, `pod`, `container`, `node` | from Kubernetes |
+| `workload` | pod label `app.kubernetes.io/name`, else `app`; missing when the pod has neither |
+
+Useful queries:
+
+| What | LogQL |
+| --- | --- |
+| Argo CD | `{source="cluster", namespace="argocd"}` |
+| one Argo CD component | `{source="cluster", namespace="argocd", container="argocd-application-controller"}` |
+| Traefik | `{source="cluster", namespace="kube-system", container="traefik"}` |
+| Traefik requests that failed | `{source="cluster", container="traefik"} \| json \| DownstreamStatus >= 400` |
+| the monitoring stack | `{source="cluster", namespace="monitoring"}` |
+
+The dashboard **Cluster logs** has a namespace/pod picker and a search box, log volume per namespace,
+error lines per pod, and a Traefik section (requests per status code and per host, failed requests).
+
+Alloy's own metrics are scraped through a ServiceMonitor (`serviceMonitor.enabled`). Its UI is on
+port 12345 of each pod: `kubectl -n monitoring port-forward ds/alloy 12345`.
+
+All these logs share Loki's 10Gi volume and 7 days retention. Check the usage now and then:
+`kubectl -n monitoring exec loki-0 -c loki -- df -h /var/loki`.
+
 ## Troubleshooting
 
 | Symptom | Cause | Check |
@@ -274,4 +316,6 @@ no API traffic the request charts on the "Application logs" dashboard stay empty
 | No logs in Loki | `Loki__Url` not in `rise-secrets` or pods not restarted, or Loki not running | `kubectl -n staging get secret rise-secrets -o jsonpath='{.data.Loki__Url}' \| base64 -d`, `kubectl -n monitoring get pods -l app.kubernetes.io/name=loki` |
 | No PostgreSQL data, `up{job="postgres"}` is 0 | exporter not running or port 9187 blocked on `db` | on `db`: `systemctl status prometheus-postgres-exporter`, `curl -s localhost:9187/metrics \| grep pg_up`, `ufw status \| grep 9187` |
 | `pg_up` is 0 | exporter runs but can't log in (role `prometheus` missing or peer auth not allowed in `pg_hba.conf`) | on `db`: `journalctl -u prometheus-postgres-exporter`, `sudo -u prometheus psql -h /run/postgresql -d postgres -c 'select 1'` |
+| No logs from a namespace in Loki | Alloy pod not running on that node, or the namespace is `staging`/`production` (skipped on purpose) | `kubectl -n monitoring get pods -l app.kubernetes.io/name=alloy -o wide`, `kubectl -n monitoring logs ds/alloy -c alloy \| grep -i error` |
+| Loki rejects pushes (`429`, `rate limit`) | more log volume than Loki's default ingestion limits | Alloy logs; raise `loki.limits_config.ingestion_rate_mb` in `loki.yaml` |
 | Grafana pod stuck in `Init:` | an init container doesn't finish (e.g. a dashboard download) | `kubectl -n monitoring get pod <pod> -o jsonpath='{.status.initContainerStatuses}'` |
