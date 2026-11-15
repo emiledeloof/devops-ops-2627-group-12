@@ -96,6 +96,7 @@
 - name: Install Docker
   hosts: 
     - web
+    - ansible
   become: true
   roles: 
     - docker
