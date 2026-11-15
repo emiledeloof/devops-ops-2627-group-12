@@ -73,6 +73,35 @@ spec:
                 labels: {severity: warning}
                 annotations:
                   summary: "{{ $labels.node }} CPU at {{ $value | humanizePercentage }}"
+          postgres:
+            groups:
+            - name: postgres
+              rules:
+              - alert: PostgresExporterDown
+                expr: up{job="postgres"} == 0
+                for: 5m
+                labels: {severity: critical}
+                annotations:
+                  summary: "postgres_exporter on {{ $labels.node }} is unreachable"
+              - alert: PostgresDown
+                expr: pg_up{job="postgres"} == 0
+                for: 2m
+                labels: {severity: critical}
+                annotations:
+                  summary: "PostgreSQL on {{ $labels.node }} does not accept connections"
+              - alert: PostgresTooManyConnections
+                expr: |
+                  sum by (node) (pg_stat_activity_count{job="postgres"})
+                  / on (node) max by (node) (pg_settings_max_connections{job="postgres"}) > 0.80
+                for: 5m
+                labels: {severity: warning}
+                annotations:
+                  summary: "PostgreSQL on {{ $labels.node }} uses {{ $value | humanizePercentage }} of max_connections"
+              - alert: PostgresDeadlocks
+                expr: increase(pg_stat_database_deadlocks{job="postgres"}[10m]) > 0
+                labels: {severity: warning}
+                annotations:
+                  summary: "Deadlocks in database {{ $labels.datname }}"
           rise:
             groups:
             - name: rise
@@ -136,6 +165,13 @@ spec:
                 target_label: node
               - target_label: cluster
                 replacement: rise
+            # postgres_exporter on the db VM (Ansible role postgres_exporter), see inventory.yaml.
+            - job_name: postgres
+              static_configs:
+              - targets: ["10.11.2.113:9187"]
+                labels:
+                  node: db
+                  cluster: rise
 
         grafana:
           defaultDashboardsEnabled: false
@@ -176,6 +212,13 @@ spec:
                 disableDeletion: true
                 options:
                   path: /var/lib/grafana/dashboards/dotdc
+              - name: databases
+                orgId: 1
+                folder: Databases
+                type: file
+                disableDeletion: true
+                options:
+                  path: /var/lib/grafana/dashboards/databases
           dashboards:
             dotdc:
               k8s-views-global:
@@ -190,6 +233,11 @@ spec:
                 url: https://raw.githubusercontent.com/dotdc/grafana-dashboards-kubernetes/master/dashboards/k8s-system-api-server.json
               k8s-system-coredns:
                 url: https://raw.githubusercontent.com/dotdc/grafana-dashboards-kubernetes/master/dashboards/k8s-system-coredns.json
+            databases:
+              # https://grafana.com/grafana/dashboards/14114
+              postgresql:
+                gnetId: 14114
+                revision: 1
           # http://<control plane IP>:3001, see k3s_server_ufw_rules.
           service:
             type: LoadBalancer

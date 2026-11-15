@@ -145,6 +145,7 @@ to the Argo CD catch-all above.
 
 ```
 node_exporter (every host, Ansible) ─┐
+postgres_exporter (db VM, Ansible) ──┤
 kubelet / cAdvisor, API server ──────┼─▶ Prometheus ──▶ alert rules ──▶ Alertmanager ──▶ Discord
 kube-state-metrics, CoreDNS ─────────┘        │
                                               └──────────▶ Grafana ◀── Loki ◀── Rise (Serilog)
@@ -154,6 +155,7 @@ kube-state-metrics, CoreDNS ─────────┘        │
 | --- | --- |
 | Prometheus | 10 days retention, 10Gi volume. Every series gets `cluster="rise"` (default scrape class); the dotdc dashboards filter on it |
 | node_exporter | not deployed by the chart: every host already runs it on `:9100` (Ansible role `node_exporter`, a second one would clash on the port). Prometheus finds the nodes through the Kubernetes API (`additionalScrapeConfigs`, job `node-exporter`, label `node`) |
+| postgres_exporter | on the `db` VM (Ansible role `postgres_exporter`, tag `monitoring`), port `9187`, open only to the k3s nodes. Logs in over the local socket as role `prometheus` (peer auth, member of `pg_monitor`), so no password. Scraped as job `postgres` with a static target (`additionalScrapeConfigs`, label `node="db"`): change the IP there if `db` moves |
 | kube-state-metrics | deployed by the chart; source of the `kube_deployment_*` metrics used by the Rise alerts |
 | Not scraped | kube-controller-manager, kube-scheduler, etcd, kube-proxy: embedded in k3s and not exposed separately. Their rules are off too, so they don't alert |
 | Alertmanager | config from the `AlertmanagerConfig` named `discord` (see [Alerting](#alerting)) |
@@ -171,6 +173,7 @@ kube-state-metrics, CoreDNS ─────────┘        │
 | Folder | Dashboards | Source |
 | --- | --- | --- |
 | Kubernetes | Global, Namespaces, Nodes, Pods, API server, CoreDNS | [dotdc/grafana-dashboards-kubernetes](https://github.com/dotdc/grafana-dashboards-kubernetes), downloaded at Grafana start (`master` branch, not pinned) |
+| Databases | PostgreSQL Exporter | [grafana.com 14114](https://grafana.com/grafana/dashboards/14114), revision 1 |
 | General | Application logs | `kubernetes/dashboards/application-logs.json`, loaded through the dashboard sidecar |
 
 The chart's own ~20 dashboards are off (`defaultDashboardsEnabled: false`).
@@ -192,6 +195,10 @@ replicas, nodes not ready, kubelet/API server down, targets down, PVCs filling u
 | `NodeDiskAlmostFull` / `NodeDiskFull` | < 10% free for 10 min / < 5% free for 5 min | warning / critical |
 | `NodeMemoryLow` | < 10% memory available for 10 min | warning |
 | `NodeCPUHigh` | CPU > 90% for 15 min | warning |
+| `PostgresExporterDown` | postgres_exporter unreachable for 5 min | critical |
+| `PostgresDown` | the exporter can't connect to PostgreSQL for 2 min | critical |
+| `PostgresTooManyConnections` | > 80% of `max_connections` in use for 5 min | warning |
+| `PostgresDeadlocks` | a deadlock in the last 10 min | warning |
 
 Routing (`AlertmanagerConfig` `discord`):
 
@@ -265,4 +272,6 @@ no API traffic the request charts on the "Application logs" dashboard stay empty
 | No Alertmanager pod, operator logs `failed to initialize from secret` | invalid Alertmanager config (e.g. a field this version doesn't know) | `kubectl -n monitoring logs deploy/monitoring-kube-prometheus-operator \| grep -i error` |
 | No Discord messages | secret `alertmanager-discord` missing or wrong URL | `kubectl -n monitoring get secret alertmanager-discord`, Alertmanager logs |
 | No logs in Loki | `Loki__Url` not in `rise-secrets` or pods not restarted, or Loki not running | `kubectl -n staging get secret rise-secrets -o jsonpath='{.data.Loki__Url}' \| base64 -d`, `kubectl -n monitoring get pods -l app.kubernetes.io/name=loki` |
+| No PostgreSQL data, `up{job="postgres"}` is 0 | exporter not running or port 9187 blocked on `db` | on `db`: `systemctl status prometheus-postgres-exporter`, `curl -s localhost:9187/metrics \| grep pg_up`, `ufw status \| grep 9187` |
+| `pg_up` is 0 | exporter runs but can't log in (role `prometheus` missing or peer auth not allowed in `pg_hba.conf`) | on `db`: `journalctl -u prometheus-postgres-exporter`, `sudo -u prometheus psql -h /run/postgresql -d postgres -c 'select 1'` |
 | Grafana pod stuck in `Init:` | an init container doesn't finish (e.g. a dashboard download) | `kubectl -n monitoring get pod <pod> -o jsonpath='{.status.initContainerStatuses}'` |

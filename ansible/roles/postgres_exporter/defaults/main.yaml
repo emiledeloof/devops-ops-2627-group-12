@@ -1,0 +1,2 @@
+postgres_exporter_db_role: prometheus
+postgres_exporter_port: 9187
