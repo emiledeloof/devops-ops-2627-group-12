@@ -1,0 +1,7 @@
+# Hard limits: the data directory is a fixed-size filesystem, the service's own output a capped journal.
+loki_data_dir: /var/lib/loki
+loki_data_image: /home/vicuser/loki-data.img
+loki_data_size: 500M
+loki_journal_max_use: 500M
+loki_retention_period: 168h
+loki_log_level: warn
