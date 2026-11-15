@@ -4,3 +4,4 @@ k8s_manifests_dir: "{{ playbook_dir }}/../kubernetes"
 k8s_grafana_dashboards:
   - { name: rise-application-logs, file: application-logs.json }
   - { name: cluster-logs, file: cluster-logs.json }
+  - { name: db-server, file: db-server.json }

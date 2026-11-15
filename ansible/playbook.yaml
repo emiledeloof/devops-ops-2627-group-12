@@ -32,7 +32,8 @@
           - { port: 22, proto: tcp, comment: ssh }
           # Same clients as pg_hba.conf (role db): the k3s nodes and the prod VM.
           - { port: 5432, proto: tcp, from: "{{ db_allowed_clients }}", comment: postgresql }
-          - { port: 9100, proto: tcp, from: ["{{ monitoring_ip }}"], comment: node_exporter }
+          # Build server Prometheus and the cluster Prometheus (leaves through its node's IP).
+          - { port: 9100, proto: tcp, from: "{{ ([monitoring_ip] + k3s_node_ips) | unique }}", comment: node_exporter }
           # Prometheus in the cluster, leaving through its node's IP.
           - { port: 9187, proto: tcp, from: "{{ k3s_node_ips }}", comment: postgres_exporter }
 

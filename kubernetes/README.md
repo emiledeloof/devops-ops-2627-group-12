@@ -146,8 +146,8 @@ to the Argo CD catch-all above.
 (`90.0.0`) as release `monitoring` in namespace `monitoring`.
 
 ```
-node_exporter (every host, Ansible) ─┐
-postgres_exporter (db VM, Ansible) ──┤
+node_exporter (k3s nodes + db, Ansible) ─┐
+postgres_exporter (db VM, Ansible) ──────┤
 kubelet / cAdvisor, API server ──────┼─▶ Prometheus ──▶ alert rules ──▶ Alertmanager ──▶ Discord
 kube-state-metrics, CoreDNS ─────────┘        │
                                               └──────────▶ Grafana ◀── Loki ◀── Rise (Serilog)
@@ -156,7 +156,7 @@ kube-state-metrics, CoreDNS ─────────┘        │
 | Component | Notes |
 | --- | --- |
 | Prometheus | 10 days retention, 10Gi volume. Every series gets `cluster="rise"` (default scrape class); the dotdc dashboards filter on it |
-| node_exporter | not deployed by the chart: every host already runs it on `:9100` (Ansible role `node_exporter`, a second one would clash on the port). Prometheus finds the nodes through the Kubernetes API (`additionalScrapeConfigs`, job `node-exporter`, label `node`) |
+| node_exporter | not deployed by the chart: every host already runs it on `:9100` (Ansible role `node_exporter`, a second one would clash on the port). Prometheus finds the k3s nodes through the Kubernetes API (`additionalScrapeConfigs`, job `node-exporter`, label `node`). The `db` VM is no k3s node: it is a static target (`10.11.2.113:9100`, scrape job `node-exporter-db` relabelled to job `node-exporter`, label `node="db"`), so the node alerts cover it too. UFW on `db` opens 9100 to the build server and the k3s nodes. `web` is not scraped by the cluster |
 | postgres_exporter | on the `db` VM (Ansible role `postgres_exporter`, tag `monitoring`), port `9187`, open only to the k3s nodes. Logs in over the local socket as role `prometheus` (peer auth, member of `pg_monitor`), so no password. Scraped as job `postgres` with a static target (`additionalScrapeConfigs`, label `node="db"`): change the IP there if `db` moves |
 | kube-state-metrics | deployed by the chart; source of the `kube_deployment_*` metrics used by the Rise alerts |
 | Not scraped | kube-controller-manager, kube-scheduler, etcd, kube-proxy: embedded in k3s and not exposed separately. Their rules are off too, so they don't alert |
@@ -175,9 +175,9 @@ kube-state-metrics, CoreDNS ─────────┘        │
 | Folder | Dashboards | Source |
 | --- | --- | --- |
 | Kubernetes | Global, Namespaces, Nodes, Pods, API server, CoreDNS | [dotdc/grafana-dashboards-kubernetes](https://github.com/dotdc/grafana-dashboards-kubernetes), downloaded at Grafana start (`master` branch, not pinned) |
-| Databases | PostgreSQL Exporter | [grafana.com 14114](https://grafana.com/grafana/dashboards/14114), revision 1 |
 | General | Application logs | `kubernetes/dashboards/application-logs.json`, loaded through the dashboard sidecar |
 | General | Cluster logs | `kubernetes/dashboards/cluster-logs.json`, loaded through the dashboard sidecar |
+| General | Database server (db) | `kubernetes/dashboards/db-server.json`, loaded through the dashboard sidecar: host (CPU, load, memory, disks, network, services, last backup) and PostgreSQL (connections, transactions, rows, cache hit ratio, size, locks, deadlocks, temp files, longest transaction), with a database filter |
 
 The chart's own ~20 dashboards are off (`defaultDashboardsEnabled: false`).
 

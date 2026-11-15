@@ -165,6 +165,16 @@ spec:
                 target_label: node
               - target_label: cluster
                 replacement: rise
+            # The db VM is no k3s node; same job name, so the node alerts cover it too.
+            - job_name: node-exporter-db
+              static_configs:
+              - targets: ["10.11.2.113:9100"]
+                labels:
+                  node: db
+                  cluster: rise
+              relabel_configs:
+              - target_label: job
+                replacement: node-exporter
             # postgres_exporter on the db VM (Ansible role postgres_exporter), see inventory.yaml.
             - job_name: postgres
               static_configs:
@@ -212,13 +222,6 @@ spec:
                 disableDeletion: true
                 options:
                   path: /var/lib/grafana/dashboards/dotdc
-              - name: databases
-                orgId: 1
-                folder: Databases
-                type: file
-                disableDeletion: true
-                options:
-                  path: /var/lib/grafana/dashboards/databases
           dashboards:
             dotdc:
               k8s-views-global:
@@ -233,11 +236,6 @@ spec:
                 url: https://raw.githubusercontent.com/dotdc/grafana-dashboards-kubernetes/master/dashboards/k8s-system-api-server.json
               k8s-system-coredns:
                 url: https://raw.githubusercontent.com/dotdc/grafana-dashboards-kubernetes/master/dashboards/k8s-system-coredns.json
-            databases:
-              # https://grafana.com/grafana/dashboards/14114
-              postgresql:
-                gnetId: 14114
-                revision: 1
           # http://<control plane IP>:3001, see k3s_server_ufw_rules.
           service:
             type: LoadBalancer
