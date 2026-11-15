@@ -5,8 +5,8 @@ argocd_kubeconfig: /etc/rancher/k3s/k3s.yaml
 
 # Git repositories Argo CD needs credentials for, e.g. after a rebuild:
 #   - { name: rise-dev, url: "git@github.com:emiledeloof/rise-dev-group-4.git", ssh_private_key: "{{ vault_argocd_rise_ssh_key }}" }
-# The running cluster already has this repo as secret repo-1608328438, so the default is empty.
+# The running cluster already has this repo as secret repo-1608328438.
 argocd_repositories: 
   - name: rise-dev
-    url: git@github.com:emiledeloof/rise-dev-group-4.git"
+    url: git@github.com:emiledeloof/rise-dev-group-4.git
     ssh_private_key: "{{ vault_argocd_rise_ssh_key }}"
