@@ -9,6 +9,7 @@ Cluster configuration kept in this repository.
 | `monitoring.yaml` | Argo CD Application `monitoring`: kube-prometheus-stack (Prometheus, Alertmanager, Grafana, kube-state-metrics), alert rules and the Discord receiver. See [Monitoring](#monitoring) |
 | `loki.yaml` | Argo CD Application `loki`: Loki in single-binary mode, stores the logs. See [Logs](#logs-loki) |
 | `alloy.yaml` | Argo CD Application `alloy`: Grafana Alloy on every node, sends the logs of the cluster's pods to Loki. See [Cluster logs](#cluster-logs-alloy) |
+| `rise-applications.yaml` | Argo CD ApplicationSet `rise`: generates the Applications `rise-staging` and `rise-production` for the Rise app repo. See [Rise Applications](#rise-applications) |
 | `dashboards/*.json` | Grafana dashboards for the logs, loaded by Ansible as ConfigMaps (not manifests) |
 
 They expect:
@@ -138,6 +139,39 @@ k3s installs Traefik with its own Helm chart; a `HelmChartConfig` named `traefik
 The Rise app repo (`.config/base/maintenance`) needs this: its errors middleware turns that 503
 into the maintenance page. Without it, requests for a Rise host with no ready pods fall through
 to the Argo CD catch-all above.
+
+## Rise Applications
+
+`rise-applications.yaml` is an **ApplicationSet**: a template plus a list generator. Argo CD's
+ApplicationSet controller (part of the standard install) creates one Application per list entry
+and keeps it equal to the template.
+
+| Application | Branch | Path in the Rise repo | Namespace |
+| --- | --- | --- | --- |
+| `rise-staging` | `main` | `.config/overlays/staging` | `staging` |
+| `rise-production` | `release` | `.config/overlays/production` | `production` |
+
+The repo is private and registered in Argo CD by its SSH URL (repository secret
+`repo-1608328438`); Argo CD matches credentials by exact URL, so keep `repoURL` on the SSH form.
+
+| Setting | Meaning |
+| --- | --- |
+| `syncPolicy.automated` (`prune`, `selfHeal`), `CreateNamespace=true` | same as before: git is the truth, removed resources are deleted, the namespace is created |
+| `ignoreApplicationDifferences` on `selfHeal` | the controller doesn't reset `selfHeal` on a generated Application, so the Rise repo's emergency maintenance procedure (`.config/base/maintenance/README.md`) can turn it off for one environment. **Turn it back on afterwards**: nothing else will |
+| `preserveResourcesOnDeletion: true` | deleting the ApplicationSet (or removing a list entry) deletes the Application but leaves the pods, services and ingress running |
+
+Every other field is owned by the ApplicationSet: an edit to `rise-staging` or `rise-production`
+in the UI or with `kubectl` is undone. Change this file instead.
+
+To add an environment, add a list entry (`env` = overlay folder = namespace) and follow
+"Adding an environment" in the Rise repo's `.config/overlays/README.md`.
+
+Check:
+
+```bash
+kubectl -n argocd get applicationset rise -o jsonpath='{.status.conditions}'
+kubectl -n argocd get applications -o custom-columns='NAME:.metadata.name,OWNER:.metadata.ownerReferences[0].name'   # rise-* owned by rise
+```
 
 ## Monitoring
 
