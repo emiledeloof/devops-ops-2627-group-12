@@ -27,6 +27,29 @@ spec:
           enabled: false
         kubeProxy:
           enabled: false
+        # k3s: kubelet /metrics also serves the embedded control plane, already scraped by job apiserver.
+        kubelet:
+          serviceMonitor:
+            metricRelabelings:
+            - sourceLabels: [__name__]
+              regex: (apiserver|etcd|scheduler|workqueue|aggregator|apiextensions|kubernetes_feature)_.+|(rest_client|storage_operation|kubelet_runtime_operations)_.+_bucket
+              action: drop
+        # Unused histograms; the certificate one feeds KubeClientCertificateExpiration.
+        kubeApiServer:
+          serviceMonitor:
+            metricRelabelings:
+            - sourceLabels: [__name__]
+              regex: apiserver_client_certificate_expiration_seconds_bucket
+              targetLabel: __tmp_keep
+              replacement: "true"
+            - sourceLabels: [__name__, __tmp_keep]
+              regex: (apiserver|etcd|scheduler|workqueue|rest_client|storage_operation|kubelet)_.+_bucket;
+              action: drop
+            - regex: __tmp_keep
+              action: labeldrop
+            - sourceLabels: [__name__]
+              regex: kubernetes_feature_enabled
+              action: drop
         # Every node already runs node_exporter on :9100 (Ansible role node_exporter).
         nodeExporter:
           enabled: false
@@ -37,6 +60,11 @@ spec:
             kubeSchedulerAlerting: false
             kubeSchedulerRecording: false
             kubeProxy: false
+            # Built on the API server histograms dropped above.
+            kubeApiserverAvailability: false
+            kubeApiserverBurnrate: false
+            kubeApiserverHistogram: false
+            kubeApiserverSlos: false
 
         additionalPrometheusRulesMap:
           nodes:
