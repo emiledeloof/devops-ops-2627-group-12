@@ -19,6 +19,7 @@ k3s_cluster:
         k3s-node-1:
           ansible_host: "10.11.3.70"
         ansible:
+        web:
     # Nodes with the extra data disk at /home/vicuser; Grafana, Prometheus and Loki only run here.
     k3s_storage:
       hosts:

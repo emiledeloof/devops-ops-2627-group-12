@@ -11,17 +11,6 @@
           {{ k3s_node_ufw_rules
              + (k3s_server_ufw_rules if inventory_hostname in groups['k3s_server'] else []) }}
 
-- name: Setup UFW on production server
-  hosts: web
-  become: true
-  roles:
-    - role: common_setup
-      vars:
-        ufw_rules:
-          - { port: 22, proto: tcp, comment: ssh }
-          - { port: 80, proto: tcp, comment: "rise (docker)" }
-          - { port: 9100, proto: tcp, from: ["{{ monitoring_ip }}"], comment: node_exporter }
-
 - name: Setup UFW on database server
   hosts: db
   become: true
@@ -95,17 +84,16 @@
 
 - name: Install Docker
   hosts: 
-    - web
     - ansible
   become: true
   roles: 
     - docker
     
-- name: Deploy app environment file
-  hosts: web
-  become: true
-  roles:
-    - app
+# - name: Deploy app environment file
+#   hosts: web
+#   become: true
+#   roles:
+#     - app
 
 - name: Deploy app secrets to Kubernetes
   hosts: k3s-control
