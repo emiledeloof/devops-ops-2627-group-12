@@ -67,6 +67,24 @@ spec:
             kubeApiserverSlos: false
 
         additionalPrometheusRulesMap:
+          pods:
+            groups:
+            - name: pods
+              rules:
+              # Restarts only: deleted or rolled-out pods get new pods, not restarts.
+              - alert: ContainerRestarted
+                expr: |
+                  (increase(kube_pod_container_status_restarts_total[5m]) > 0)
+                  * on (namespace, pod, container) group_left (reason)
+                  (kube_pod_container_status_last_terminated_reason == 1)
+                labels: {severity: warning}
+                annotations:
+                  summary: "{{ $labels.container }} in {{ $labels.namespace }}/{{ $labels.pod }} was restarted ({{ $labels.reason }})"
+              - alert: PodEvicted
+                expr: kube_pod_status_reason{reason="Evicted"} == 1
+                labels: {severity: warning}
+                annotations:
+                  summary: "{{ $labels.namespace }}/{{ $labels.pod }} was evicted"
           nodes:
             groups:
             - name: nodes

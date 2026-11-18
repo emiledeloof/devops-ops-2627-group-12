@@ -229,6 +229,8 @@ replicas, nodes not ready, kubelet/API server down, targets down, PVCs filling u
 | `RiseDown` | `rise-server` has 0 available pods for 2 min while it should have more (planned maintenance with `replicas: 0` stays quiet) | critical |
 | `RiseDegraded` | fewer available pods than desired for 10 min | warning |
 | `RiseMaintenancePageDown` | `rise-maintenance` has no available pods for 5 min | warning |
+| `ContainerRestarted` | a container restarted in the last 5 min; the message gives the reason (`OOMKilled`, `Error`, …). Deleted or rolled-out pods don't count | warning |
+| `PodEvicted` | a pod was evicted (e.g. node memory or disk pressure); fires until the evicted pod object is cleaned up | warning |
 | `NodeExporterDown` | a node_exporter is unreachable for 5 min | critical |
 | `NodeDiskAlmostFull` / `NodeDiskFull` | < 10% free for 10 min / < 5% free for 5 min | warning / critical |
 | `NodeMemoryLow` | < 10% memory available for 10 min | warning |
