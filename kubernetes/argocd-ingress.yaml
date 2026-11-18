@@ -20,6 +20,7 @@ metadata:
 spec:
   ingressClassName: traefik
   rules:
+  - host: argo.bnb1-gent01.vichogent.be
   - http:
       paths:
       - path: /
