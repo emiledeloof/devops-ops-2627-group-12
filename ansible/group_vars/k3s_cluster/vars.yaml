@@ -13,6 +13,8 @@ k3s_service_cidr: "10.43.0.0/16"
 # internet. Narrow this down to the actual hosts when you know them.
 k3s_api_clients:
   - "10.11.0.0/16"
+  # VPN gateway: VPN clients reach the cluster with this source IP.
+  - "10.10.0.150/32"
 
 # Rules for every node.
 k3s_node_ufw_rules:
