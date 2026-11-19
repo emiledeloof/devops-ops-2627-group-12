@@ -52,7 +52,7 @@ Before applying the manifests, the role also creates what can't be in git:
 | --- | --- | --- |
 | Secret `grafana-admin` | `monitoring` | `grafana_admin_password` from `host_vars/ansible.yaml` (user `admin`) |
 | Secret `alertmanager-discord` (key `webhook-url`) | `monitoring` | vault variable `alertmanager_discord_webhook_url` |
-| ConfigMaps `rise-application-logs`, `cluster-logs` (label `grafana_dashboard: "1"`) | `monitoring` | `kubernetes/dashboards/*.json`, listed in `k8s_grafana_dashboards` (role defaults) |
+| ConfigMaps `rise-application-logs`, `cluster-logs`, `db-server`, `node-memory` (label `grafana_dashboard: "1"`) | `monitoring` | `kubernetes/dashboards/*.json`, listed in `k8s_grafana_dashboards` (role defaults) |
 
 It's safe to re-apply; unchanged objects are left as they are. Objects **removed** from a file
 are not deleted from the cluster: delete them with `kubectl delete`.
@@ -213,6 +213,7 @@ kube-state-metrics, CoreDNS ─────────┘        │
 | General | Application logs | `kubernetes/dashboards/application-logs.json`, loaded through the dashboard sidecar |
 | General | Cluster logs | `kubernetes/dashboards/cluster-logs.json`, loaded through the dashboard sidecar |
 | General | Database server (db) | `kubernetes/dashboards/db-server.json`, loaded through the dashboard sidecar: host (CPU, load, memory, disks, network, services, last backup) and PostgreSQL (connections, transactions, rows, cache hit ratio, size, locks, deadlocks, temp files, longest transaction), with a database filter |
+| General | Node memory | `kubernetes/dashboards/node-memory.json`, loaded through the dashboard sidecar: per node memory available, PSI (some/full), major page faults, swap, OOM kills, and memory requests/limits vs allocatable (overcommit), with a node filter |
 
 The chart's own ~20 dashboards are off (`defaultDashboardsEnabled: false`).
 
@@ -261,9 +262,26 @@ Volumes use k3s' `local-path` storage: a folder on one node under
 `/var/lib/rancher/k3s/storage`. On the nodes in the inventory group `k3s_storage` (dpo-18 =
 `ansible`, dpo-54 = `k3s-control`) the Ansible role `k3s_storage` bind-mounts
 `/home/vicuser/k3s-storage` (on the 50GB data disk) at that path and labels the node
-`rise/storage=data`. Grafana, Prometheus and Loki have `nodeSelector: rise/storage: data`, so
-their volumes are always created on the data disk. dpo-53 (`k3s-node-1`) has no data disk and
-runs none of them.
+`rise/storage=data`. Loki has `nodeSelector: rise/storage: data`, so its volume is always
+created on the data disk. dpo-53 (`k3s-node-1`) has no data disk and runs none of them.
+
+Prometheus and Grafana run only on the nodes in the inventory group `k3s_monitoring` (now
+`ansible`, the build server): the role labels those nodes `rise/monitoring=true`, removes the
+label from the other `k3s_storage` nodes, and both have `nodeSelector: rise/monitoring: "true"`.
+That keeps them off the control plane, which runs the CI runners. A `k3s_monitoring` node must
+also be in `k3s_storage`, or their volumes don't land on the data disk.
+
+Moving them to another node: change the group, run Ansible (tag `storage`), then recreate
+their volumes as below, because a local-path volume can't follow its pod. You lose the
+Prometheus history and Grafana's users/preferences; the dashboards come back from ConfigMaps.
+
+```bash
+kubectl -n monitoring get pvc                                   # find both claim names
+kubectl -n monitoring delete pvc <prometheus-…-db-…-0> <monitoring-grafana>
+kubectl -n monitoring delete pod -l app.kubernetes.io/name=prometheus
+kubectl -n monitoring delete pod -l app.kubernetes.io/name=grafana
+kubectl -n monitoring get pods -o wide                          # both on the new node
+```
 
 A volume stays on the node it was created on; its pod can only run there. To see where they
 are:

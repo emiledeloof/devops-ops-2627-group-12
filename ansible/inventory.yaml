@@ -25,3 +25,7 @@ k3s_cluster:
       hosts:
         k3s-control:
         ansible:
+    # Prometheus and Grafana run here; must also be in k3s_storage (data disk).
+    k3s_monitoring:
+      hosts:
+        ansible:

@@ -179,9 +179,9 @@ spec:
         prometheus:
           prometheusSpec:
             retention: 10d
-            # Volume on the data disk, see the Ansible role k3s_storage.
+            # Build server (inventory group k3s_monitoring), off the control plane.
             nodeSelector:
-              rise/storage: data
+              rise/monitoring: "true"
             serviceMonitorSelectorNilUsesHelmValues: false
             podMonitorSelectorNilUsesHelmValues: false
             # The dotdc dashboards filter on a `cluster` label.
@@ -239,7 +239,7 @@ spec:
             enabled: true
             size: 1Gi
           nodeSelector:
-            rise/storage: data
+            rise/monitoring: "true"
           # Never two Grafanas on the same SQLite database during a rollout.
           deploymentStrategy:
             type: Recreate
