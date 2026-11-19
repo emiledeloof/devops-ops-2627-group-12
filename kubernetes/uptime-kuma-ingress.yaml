@@ -44,7 +44,7 @@ spec:
       - { path: /upload, pathType: Prefix, backend: { service: { name: uptime-kuma-status, port: { name: http } } } }
       - { path: /icon.svg, pathType: Exact, backend: { service: { name: uptime-kuma-status, port: { name: http } } } }
 ---
-# Nothing else on this host: answered with 403
+# Nothing else on this host: answered with 403 instead of falling through to the hostless
 # Argo CD rule. The backend is never reached.
 apiVersion: v1
 kind: Service
@@ -55,6 +55,7 @@ spec:
   ports:
   - name: http
     port: 80
+---
 apiVersion: traefik.io/v1alpha1
 kind: Middleware
 metadata:
