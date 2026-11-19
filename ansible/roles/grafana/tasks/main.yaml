@@ -40,18 +40,33 @@
   no_log: true
   notify: Restart Grafana
 
-- name: Provision Prometheus datasource
+- name: Remove the old single-datasource file
+  ansible.builtin.file:
+    path: /etc/grafana/provisioning/datasources/prometheus.yaml
+    state: absent
+  notify: Restart Grafana
+
+- name: Provision datasources (Prometheus and Loki)
   ansible.builtin.copy:
-    dest: /etc/grafana/provisioning/datasources/prometheus.yaml
+    dest: /etc/grafana/provisioning/datasources/datasources.yaml
     mode: "0644"
     content: |
       apiVersion: 1
+      deleteDatasources:
+        - name: Prometheus
+          orgId: 1
       datasources:
         - name: Prometheus
+          uid: prometheus
           type: prometheus
           access: proxy
           url: http://localhost:9090
           isDefault: true
+        - name: Loki
+          uid: loki
+          type: loki
+          access: proxy
+          url: http://localhost:3100
   notify: Restart Grafana
 
 - name: Ensure Grafana is enabled and started

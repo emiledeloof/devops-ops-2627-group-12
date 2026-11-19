@@ -1,0 +1,40 @@
+- name: Install postgres exporter
+  ansible.builtin.apt:
+    name: prometheus-postgres-exporter
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+# Same name as the service's OS user, so it logs in over the socket with peer auth.
+- name: Create PostgreSQL monitoring role
+  community.postgresql.postgresql_user:
+    name: "{{ postgres_exporter_db_role }}"
+    role_attr_flags: "LOGIN,NOSUPERUSER,NOCREATEDB,NOCREATEROLE"
+    state: present
+  become: true
+  become_user: postgres
+
+- name: Give monitoring role read access to statistics
+  community.postgresql.postgresql_membership:
+    groups: pg_monitor
+    target_roles: "{{ postgres_exporter_db_role }}"
+    state: present
+  become: true
+  become_user: postgres
+
+- name: Configure postgres exporter
+  ansible.builtin.copy:
+    dest: /etc/default/prometheus-postgres-exporter
+    content: |
+      DATA_SOURCE_NAME='user={{ postgres_exporter_db_role }} host=/run/postgresql dbname=postgres sslmode=disable'
+      ARGS='--web.listen-address=:{{ postgres_exporter_port }}'
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart postgres exporter
+
+- name: Ensure postgres exporter is enabled and started
+  ansible.builtin.service:
+    name: prometheus-postgres-exporter
+    state: started
+    enabled: true

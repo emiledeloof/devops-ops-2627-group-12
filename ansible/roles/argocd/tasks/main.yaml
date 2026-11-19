@@ -1,0 +1,62 @@
+- name: Ensure namespace argocd exists
+  ansible.builtin.shell: kubectl get namespace argocd > /dev/null 2>&1 || kubectl create namespace argocd
+  environment:
+    KUBECONFIG: "{{ argocd_kubeconfig }}"
+  register: argocd_ns
+  changed_when: "'created' in argocd_ns.stdout"
+
+# Server-side apply always reports every object, so a marker file decides when to (re)install.
+- name: Read the installed Argo CD version marker
+  ansible.builtin.slurp:
+    src: /var/lib/rancher/k3s/argocd-version
+  register: argocd_marker
+  failed_when: false
+
+- name: Install or upgrade Argo CD {{ argocd_version }}
+  ansible.builtin.command: kubectl apply -n argocd --server-side --force-conflicts -f {{ argocd_install_url }}
+  environment:
+    KUBECONFIG: "{{ argocd_kubeconfig }}"
+  when: (argocd_marker.content | default('') | b64decode | trim) != argocd_version
+  changed_when: true
+
+- name: Write the Argo CD version marker
+  ansible.builtin.copy:
+    dest: /var/lib/rancher/k3s/argocd-version
+    content: "{{ argocd_version }}\n"
+    mode: "0644"
+
+- name: Wait for Argo CD
+  ansible.builtin.command: kubectl -n argocd rollout status {{ item }} --timeout=300s
+  environment:
+    KUBECONFIG: "{{ argocd_kubeconfig }}"
+  loop:
+    - deployment/argocd-server
+    - deployment/argocd-repo-server
+    - statefulset/argocd-application-controller
+  changed_when: false
+
+- name: Register Git repositories
+  ansible.builtin.command: kubectl apply -f -
+  args:
+    stdin: "{{ repo_secret | to_json }}"
+  vars:
+    repo_secret:
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: "repo-{{ item.name }}"
+        namespace: argocd
+        labels:
+          argocd.argoproj.io/secret-type: repository
+      stringData:
+        type: git
+        url: "{{ item.url }}"
+        sshPrivateKey: "{{ item.ssh_private_key }}"
+  environment:
+    KUBECONFIG: "{{ argocd_kubeconfig }}"
+  loop: "{{ argocd_repositories }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: argocd_repo
+  changed_when: argocd_repo.stdout is search('created|configured')
+  no_log: true

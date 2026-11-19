@@ -1,0 +1,80 @@
+- name: Ensure namespace monitoring exists
+  ansible.builtin.shell: kubectl get namespace monitoring > /dev/null 2>&1 || kubectl create namespace monitoring
+  environment:
+    KUBECONFIG: "{{ k8s_kubeconfig }}"
+  register: k8s_monitoring_ns
+  changed_when: "'created' in k8s_monitoring_ns.stdout"
+
+# Grafana only uses this password when it creates the admin user on first start.
+- name: Create or update Grafana admin secret
+  ansible.builtin.shell: |
+    set -o pipefail
+    kubectl create secret generic grafana-admin -n monitoring \
+      --from-literal=admin-user=admin \
+      --from-literal=admin-password='{{ k8s_grafana_admin_password }}' \
+      --dry-run=client -o yaml | kubectl apply -f -
+  args:
+    executable: /bin/bash
+  environment:
+    KUBECONFIG: "{{ k8s_kubeconfig }}"
+  register: k8s_grafana_secret
+  changed_when: "'unchanged' not in k8s_grafana_secret.stdout"
+  no_log: true
+
+- name: Create or update Alertmanager Discord webhook secret
+  ansible.builtin.shell: |
+    set -o pipefail
+    kubectl create secret generic alertmanager-discord -n monitoring \
+      --from-literal=webhook-url='{{ alertmanager_discord_webhook_url }}' \
+      --dry-run=client -o yaml | kubectl apply -f -
+  args:
+    executable: /bin/bash
+  environment:
+    KUBECONFIG: "{{ k8s_kubeconfig }}"
+  register: k8s_discord_secret
+  changed_when: "'unchanged' not in k8s_discord_secret.stdout"
+  no_log: true
+
+- name: Load the log dashboards into the cluster Grafana
+  ansible.builtin.command: kubectl apply -f -
+  args:
+    stdin: "{{ dashboard | to_json }}"
+  vars:
+    dashboard:
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: "{{ item.name }}"
+        namespace: monitoring
+        labels:
+          grafana_dashboard: "1"
+      data: "{{ {item.file: lookup('ansible.builtin.file', k8s_manifests_dir + '/dashboards/' + item.file)} }}"
+  environment:
+    KUBECONFIG: "{{ k8s_kubeconfig }}"
+  register: k8s_log_dashboard
+  changed_when: k8s_log_dashboard.stdout is search('created|configured')
+  loop: "{{ k8s_grafana_dashboards }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Apply manifests
+  ansible.builtin.command: kubectl apply -f -
+  args:
+    stdin: "{{ lookup('ansible.builtin.file', item) }}"
+  environment:
+    KUBECONFIG: "{{ k8s_kubeconfig }}"
+  register: k8s_apply
+  changed_when: k8s_apply.stdout is search('created|configured')
+  with_fileglob: "{{ k8s_manifests_dir }}/*.yaml"
+  loop_control:
+    label: "{{ item | basename }}"
+
+# argocd-server only reads argocd-cmd-params-cm at startup.
+- name: Restart argocd-server
+  ansible.builtin.command: kubectl -n argocd rollout restart deployment/argocd-server
+  environment:
+    KUBECONFIG: "{{ k8s_kubeconfig }}"
+  changed_when: true
+  when: >-
+    k8s_apply.results | map(attribute='stdout')
+    | select('search', 'configmap/argocd-cmd-params-cm (created|configured)') | list | length > 0

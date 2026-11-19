@@ -1,0 +1,346 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: monitoring
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://prometheus-community.github.io/helm-charts
+    chart: kube-prometheus-stack
+    targetRevision: 90.0.0
+    helm:
+      releaseName: monitoring
+      valuesObject:
+        alertmanager:
+          alertmanagerSpec:
+            # Main config comes from the AlertmanagerConfig in extraManifests.
+            alertmanagerConfiguration:
+              name: discord
+
+        # Not used by k3s (embedded) or replaced below.
+        kubeControllerManager:
+          enabled: false
+        kubeScheduler:
+          enabled: false
+        kubeEtcd:
+          enabled: false
+        kubeProxy:
+          enabled: false
+        # k3s: kubelet /metrics also serves the embedded control plane, already scraped by job apiserver.
+        kubelet:
+          serviceMonitor:
+            metricRelabelings:
+            - sourceLabels: [__name__]
+              regex: (apiserver|etcd|scheduler|workqueue|aggregator|apiextensions|kubernetes_feature)_.+|(rest_client|storage_operation|kubelet_runtime_operations)_.+_bucket
+              action: drop
+        # Unused histograms; the certificate one feeds KubeClientCertificateExpiration.
+        kubeApiServer:
+          serviceMonitor:
+            metricRelabelings:
+            - sourceLabels: [__name__]
+              regex: apiserver_client_certificate_expiration_seconds_bucket
+              targetLabel: __tmp_keep
+              replacement: "true"
+            - sourceLabels: [__name__, __tmp_keep]
+              regex: (apiserver|etcd|scheduler|workqueue|rest_client|storage_operation|kubelet)_.+_bucket;
+              action: drop
+            - regex: __tmp_keep
+              action: labeldrop
+            - sourceLabels: [__name__]
+              regex: kubernetes_feature_enabled
+              action: drop
+        # Every node already runs node_exporter on :9100 (Ansible role node_exporter).
+        nodeExporter:
+          enabled: false
+        defaultRules:
+          rules:
+            etcd: false
+            kubeControllerManager: false
+            kubeSchedulerAlerting: false
+            kubeSchedulerRecording: false
+            kubeProxy: false
+            # Built on the API server histograms dropped above.
+            kubeApiserverAvailability: false
+            kubeApiserverBurnrate: false
+            kubeApiserverHistogram: false
+            kubeApiserverSlos: false
+
+        additionalPrometheusRulesMap:
+          pods:
+            groups:
+            - name: pods
+              rules:
+              # Restarts only: deleted or rolled-out pods get new pods, not restarts.
+              - alert: ContainerRestarted
+                expr: |
+                  (increase(kube_pod_container_status_restarts_total[5m]) > 0)
+                  * on (namespace, pod, container) group_left (reason)
+                  (kube_pod_container_status_last_terminated_reason == 1)
+                labels: {severity: warning}
+                annotations:
+                  summary: "{{ $labels.container }} in {{ $labels.namespace }}/{{ $labels.pod }} was restarted ({{ $labels.reason }})"
+              - alert: PodEvicted
+                expr: kube_pod_status_reason{reason="Evicted"} == 1
+                labels: {severity: warning}
+                annotations:
+                  summary: "{{ $labels.namespace }}/{{ $labels.pod }} was evicted"
+          nodes:
+            groups:
+            - name: nodes
+              rules:
+              - alert: NodeExporterDown
+                expr: up{job="node-exporter"} == 0
+                for: 5m
+                labels: {severity: critical}
+                annotations:
+                  summary: "node_exporter on {{ $labels.node }} is unreachable"
+              - alert: NodeDiskAlmostFull
+                expr: node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs"} / node_filesystem_size_bytes < 0.10
+                for: 10m
+                labels: {severity: warning}
+                annotations:
+                  summary: "{{ $labels.mountpoint }} on {{ $labels.node }} has {{ $value | humanizePercentage }} free"
+              - alert: NodeDiskFull
+                expr: node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs"} / node_filesystem_size_bytes < 0.05
+                for: 5m
+                labels: {severity: critical}
+                annotations:
+                  summary: "{{ $labels.mountpoint }} on {{ $labels.node }} has {{ $value | humanizePercentage }} free"
+              - alert: NodeMemoryLow
+                expr: node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.10
+                for: 10m
+                labels: {severity: warning}
+                annotations:
+                  summary: "{{ $labels.node }} has {{ $value | humanizePercentage }} memory available"
+              - alert: NodeCPUHigh
+                expr: 1 - avg by (node) (rate(node_cpu_seconds_total{mode="idle"}[5m])) > 0.90
+                for: 15m
+                labels: {severity: warning}
+                annotations:
+                  summary: "{{ $labels.node }} CPU at {{ $value | humanizePercentage }}"
+          postgres:
+            groups:
+            - name: postgres
+              rules:
+              - alert: PostgresExporterDown
+                expr: up{job="postgres"} == 0
+                for: 5m
+                labels: {severity: critical}
+                annotations:
+                  summary: "postgres_exporter on {{ $labels.node }} is unreachable"
+              - alert: PostgresDown
+                expr: pg_up{job="postgres"} == 0
+                for: 2m
+                labels: {severity: critical}
+                annotations:
+                  summary: "PostgreSQL on {{ $labels.node }} does not accept connections"
+              - alert: PostgresTooManyConnections
+                expr: |
+                  sum by (node) (pg_stat_activity_count{job="postgres"})
+                  / on (node) max by (node) (pg_settings_max_connections{job="postgres"}) > 0.80
+                for: 5m
+                labels: {severity: warning}
+                annotations:
+                  summary: "PostgreSQL on {{ $labels.node }} uses {{ $value | humanizePercentage }} of max_connections"
+              - alert: PostgresDeadlocks
+                expr: increase(pg_stat_database_deadlocks{job="postgres"}[10m]) > 0
+                labels: {severity: warning}
+                annotations:
+                  summary: "Deadlocks in database {{ $labels.datname }}"
+          rise:
+            groups:
+            - name: rise
+              rules:
+              # `spec > 0` keeps planned maintenance (replicas: 0) quiet.
+              - alert: RiseDown
+                expr: |
+                  kube_deployment_status_replicas_available{deployment="rise-server"} == 0
+                  and on (namespace, deployment) kube_deployment_spec_replicas > 0
+                for: 2m
+                labels: {severity: critical}
+                annotations:
+                  summary: "Rise in {{ $labels.namespace }} has no available pods, visitors see the maintenance page"
+              - alert: RiseDegraded
+                expr: |
+                  kube_deployment_status_replicas_available{deployment="rise-server"}
+                  < on (namespace, deployment) kube_deployment_spec_replicas
+                for: 10m
+                labels: {severity: warning}
+                annotations:
+                  summary: "Rise in {{ $labels.namespace }} runs {{ $value }} of its desired pods"
+              - alert: RiseMaintenancePageDown
+                expr: kube_deployment_status_replicas_available{deployment="rise-maintenance"} == 0
+                for: 5m
+                labels: {severity: warning}
+                annotations:
+                  summary: "Maintenance page in {{ $labels.namespace }} has no available pods"
+
+        prometheus:
+          prometheusSpec:
+            retention: 10d
+            # Build server (inventory group k3s_monitoring), off the control plane.
+            nodeSelector:
+              rise/monitoring: "true"
+            serviceMonitorSelectorNilUsesHelmValues: false
+            podMonitorSelectorNilUsesHelmValues: false
+            # The dotdc dashboards filter on a `cluster` label.
+            scrapeClasses:
+            - name: cluster-label
+              default: true
+              relabelings:
+              - targetLabel: cluster
+                replacement: rise
+            storageSpec:
+              volumeClaimTemplate:
+                spec:
+                  accessModes: ["ReadWriteOnce"]
+                  resources:
+                    requests:
+                      storage: 10Gi
+            additionalScrapeConfigs:
+            - job_name: node-exporter
+              kubernetes_sd_configs:
+              - role: node
+              relabel_configs:
+              - source_labels: [__address__]
+                regex: (.+):\d+
+                replacement: $1:9100
+                target_label: __address__
+              - source_labels: [__meta_kubernetes_node_name]
+                target_label: node
+              - target_label: cluster
+                replacement: rise
+            # The db VM is no k3s node; same job name, so the node alerts cover it too.
+            - job_name: node-exporter-db
+              static_configs:
+              - targets: ["10.11.2.113:9100"]
+                labels:
+                  node: db
+                  cluster: rise
+              relabel_configs:
+              - target_label: job
+                replacement: node-exporter
+            # postgres_exporter on the db VM (Ansible role postgres_exporter), see inventory.yaml.
+            - job_name: postgres
+              static_configs:
+              - targets: ["10.11.2.113:9187"]
+                labels:
+                  node: db
+                  cluster: rise
+
+        grafana:
+          defaultDashboardsEnabled: false
+          admin:
+            existingSecret: grafana-admin
+            userKey: admin-user
+            passwordKey: admin-password
+          persistence:
+            enabled: true
+            size: 1Gi
+          nodeSelector:
+            rise/monitoring: "true"
+          # Never two Grafanas on the same SQLite database during a rollout.
+          deploymentStrategy:
+            type: Recreate
+          # Loki from kubernetes/loki.yaml, fed by the app's Serilog sink.
+          additionalDataSources:
+          - name: Loki
+            uid: loki
+            type: loki
+            url: http://loki.monitoring:3100
+            access: proxy
+          # Updating bundled plugins at startup fails (read-only) and unregisters prometheus.
+          grafana.ini:
+            plugins:
+              preinstall_auto_update: false
+            server:
+              root_url: https://monitoring.bnb1-gent01.vichogent.be
+          # https://github.com/dotdc/grafana-dashboards-kubernetes
+          dashboardProviders:
+            dashboardproviders.yaml:
+              apiVersion: 1
+              providers:
+              - name: dotdc
+                orgId: 1
+                folder: Kubernetes
+                type: file
+                disableDeletion: true
+                options:
+                  path: /var/lib/grafana/dashboards/dotdc
+          dashboards:
+            dotdc:
+              k8s-views-global:
+                url: https://raw.githubusercontent.com/dotdc/grafana-dashboards-kubernetes/master/dashboards/k8s-views-global.json
+              k8s-views-namespaces:
+                url: https://raw.githubusercontent.com/dotdc/grafana-dashboards-kubernetes/master/dashboards/k8s-views-namespaces.json
+              k8s-views-nodes:
+                url: https://raw.githubusercontent.com/dotdc/grafana-dashboards-kubernetes/master/dashboards/k8s-views-nodes.json
+              k8s-views-pods:
+                url: https://raw.githubusercontent.com/dotdc/grafana-dashboards-kubernetes/master/dashboards/k8s-views-pods.json
+              k8s-system-api-server:
+                url: https://raw.githubusercontent.com/dotdc/grafana-dashboards-kubernetes/master/dashboards/k8s-system-api-server.json
+              k8s-system-coredns:
+                url: https://raw.githubusercontent.com/dotdc/grafana-dashboards-kubernetes/master/dashboards/k8s-system-coredns.json
+          # http://<control plane IP>:3001, see k3s_server_ufw_rules.
+          service:
+            type: LoadBalancer
+            port: 3001
+          ingress:
+            enabled: true
+            ingressClassName: traefik
+            annotations:
+              traefik.ingress.kubernetes.io/router.entrypoints: web
+            hosts:
+            - monitoring.bnb1-gent01.vichogent.be
+
+        extraManifests:
+        - apiVersion: monitoring.coreos.com/v1alpha1
+          kind: AlertmanagerConfig
+          metadata:
+            name: discord
+          spec:
+            route:
+              receiver: discord
+              groupBy: [alertname, namespace]
+              groupWait: 30s
+              groupInterval: 5m
+              repeatInterval: 12h
+              routes:
+              - receiver: "null"
+                matchers:
+                - name: alertname
+                  matchType: "=~"
+                  value: Watchdog|InfoInhibitor
+              - receiver: "null"
+                matchers:
+                - name: severity
+                  value: info
+            inhibitRules:
+            - sourceMatch:
+              - name: severity
+                value: critical
+              targetMatch:
+              - name: severity
+                value: warning
+              equal: [alertname, namespace]
+            receivers:
+            - name: "null"
+            - name: discord
+              discordConfigs:
+              # Secret created by Ansible (k8s_manifests) from the vault.
+              - apiURL:
+                  name: alertmanager-discord
+                  key: webhook-url
+                sendResolved: true
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+    - CreateNamespace=true
+    # The Prometheus operator CRDs are too big for client-side apply.
+    - ServerSideApply=true

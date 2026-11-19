@@ -1,7 +1,8 @@
+
 db_postgresql_service_name: "postgresql"
 db_postgresql_listen_addresses: "{{ ansible_host }}"
 db_postgresql_port: 5432
-db_postgresql_version: 17  # fallback only, detected automatically from /etc/postgresql in tasks
+db_postgresql_version: 17 # fallback only, detected automatically from /etc/postgresql in tasks
 
 db_postgresql_packages:
   - postgresql
@@ -10,8 +11,8 @@ db_postgresql_packages:
   - acl
 
 # Clients allowed to connect to the application databases (pg_hba.conf), as CIDRs:
-# `db_allowed_clients` in group_vars/all/vars.yaml. It contains every host of the inventory
-# group k3s_cluster (Rise pods reach PostgreSQL from their node's IP) plus the prod VM `web`.
+# db_allowed_clients in group_vars/all/vars.yaml. It contains every host of the inventory
+# group k3s_cluster plus the prod VM web.
 # A new Kubernetes node only has to be added to inventory.yaml.
 
 db_password: "{{ vault_db_password }}"

@@ -1,0 +1,40 @@
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: rise
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+  - list:
+      elements:
+      - env: staging
+        branch: main
+      - env: production
+        branch: release
+  template:
+    metadata:
+      name: 'rise-{{.env}}'
+    spec:
+      project: default
+      source:
+        repoURL: git@github.com:emiledeloof/rise-dev-group-4.git
+        targetRevision: '{{.branch}}'
+        path: '.config/overlays/{{.env}}'
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: '{{.env}}'
+      syncPolicy:
+        automated:
+          enabled: true
+          prune: true
+          selfHeal: true
+        syncOptions:
+        - CreateNamespace=true
+  # Lets the emergency maintenance procedure turn selfHeal off per Application.
+  ignoreApplicationDifferences:
+  - jsonPointers:
+    - /spec/syncPolicy/automated/selfHeal
+  syncPolicy:
+    preserveResourcesOnDeletion: true

@@ -13,6 +13,8 @@ k3s_service_cidr: "10.43.0.0/16"
 # internet. Narrow this down to the actual hosts when you know them.
 k3s_api_clients:
   - "10.11.0.0/16"
+  # VPN gateway: VPN clients reach the cluster with this source IP.
+  - "10.10.0.150/32"
 
 # Rules for every node.
 k3s_node_ufw_rules:
@@ -27,7 +29,8 @@ k3s_node_ufw_rules:
   # Pods and Services talking to the node itself (e.g. CoreDNS, metrics-server, ServiceLB).
   - { from: ["{{ k3s_pod_cidr }}"], comment: "k3s pods" }
   - { from: ["{{ k3s_service_cidr }}"], comment: "k3s services" }
-  - { port: 9100, proto: tcp, from: ["{{ monitoring_ip }}"], comment: "node_exporter" }
+  # Prometheus in the cluster reaches other nodes from their node IP.
+  - { port: 9100, proto: tcp, from: "{{ ([monitoring_ip] + k3s_node_ips) | unique }}", comment: "node_exporter" }
 
 # Extra rules for the control plane (group k3s_server).
 # Not opened because they aren't used in this cluster:
@@ -37,3 +40,4 @@ k3s_node_ufw_rules:
 k3s_server_ufw_rules:
   # Kubernetes API and k3s supervisor: agents join and talk to the API through it.
   - { port: 6443, proto: tcp, from: "{{ (k3s_node_ips + k3s_api_clients) | unique }}", comment: "k3s api" }
+  - { port: 3001, proto: tcp, from: "{{ k3s_api_clients }}", comment: "grafana (k8s)" }

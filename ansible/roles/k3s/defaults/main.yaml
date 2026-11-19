@@ -1,0 +1,5 @@
+# Version of the running cluster (`kubectl get nodes`). Changing it upgrades every node.
+k3s_version: v1.37.2+k3s1
+k3s_server_host: "{{ groups['k3s_server'][0] }}"
+k3s_server_url: "https://{{ hostvars[k3s_server_host].ansible_host }}:6443"
+k3s_kubeconfig: /etc/rancher/k3s/k3s.yaml

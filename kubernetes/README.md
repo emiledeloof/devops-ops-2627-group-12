@@ -1,79 +1,107 @@
 # Kubernetes
 
-Cluster configuration kept in this repository. It currently contains one manifest:
+Cluster configuration kept in this repository.
 
 | File | Contents |
 | --- | --- |
-| `argocd-ingress.yaml` | a Traefik **Ingress** and **Middleware** that make the Argo CD web UI reachable through the cluster's ingress controller |
+| `argocd-ingress.yaml` | makes the Argo CD web UI reachable over **plain HTTP** through Traefik: Argo CD's `server.insecure` setting, an **Ingress** and a **Middleware** |
+| `traefik-config.yaml` | a k3s `HelmChartConfig` for the bundled Traefik: `allowEmptyServices`, needed by the Rise maintenance page, and JSON access logs |
+| `monitoring.yaml` | Argo CD Application `monitoring`: kube-prometheus-stack (Prometheus, Alertmanager, Grafana, kube-state-metrics), alert rules and the Discord receiver. See [Monitoring](#monitoring) |
+| `loki.yaml` | Argo CD Application `loki`: Loki in single-binary mode, stores the logs. See [Logs](#logs-loki) |
+| `alloy.yaml` | Argo CD Application `alloy`: Grafana Alloy on every node, sends the logs of the cluster's pods to Loki. See [Cluster logs](#cluster-logs-alloy) |
+| `rise-applications.yaml` | Argo CD ApplicationSet `rise`: generates the Applications `rise-staging` and `rise-production` for the Rise app repo. See [Rise Applications](#rise-applications) |
+| `dashboards/*.json` | Grafana dashboards for the logs, loaded by Ansible as ConfigMaps (not manifests) |
 
-Both objects go into the `argocd` namespace, where Argo CD is installed. They expect:
+They expect:
 
 - **Traefik** as ingress controller, as bundled with k3s. The `traefik.io/v1alpha1` Middleware
   CRD comes with it.
-- **Argo CD** installed in `argocd`, with its standard Service `argocd-server` that has a port
-  named `http`.
+- **Argo CD** installed in `argocd` from the standard `install.yaml`
+  (`vagrant/provisioning/kubectl.sh`), with its Service `argocd-server` that has a port named `http`.
+
+## HTTP only
+
+HTTPS is handled by the external reverse proxy, which we don't manage. It terminates TLS and
+forwards every request to the cluster over HTTP on port 80:
+
+```
+browser ──https──▶ reverse proxy ──http──▶ node :80 ──▶ Traefik (entrypoint web)
+                                                         └─ router from argocd-server-ingress
+                                                              └─ middleware argocd-forwarded-https
+                                                                   (adds X-Forwarded-Proto: https)
+                                                                   └─ http ──▶ argocd-server :http
+```
+
+So nothing in the cluster serves TLS or redirects to HTTPS. A redirect would loop: the proxy
+always arrives over HTTP, gets sent to `https://`, and comes back over HTTP again.
 
 ## Applying
 
+The Ansible role `k8s_manifests` (play "Apply cluster manifests from kubernetes/", tag `k8s`,
+host `k3s-control`) applies every `kubernetes/*.yaml` with `kubectl apply`. The ops pipeline runs
+the playbook on every push to `main`, so a merged change reaches the cluster automatically. By
+hand:
+
 ```bash
-kubectl apply -f kubernetes/argocd-ingress.yaml
+ansible-playbook -i ansible/inventory.yaml ansible/playbook.yaml --tags k8s
 ```
 
-Nothing applies this file automatically: Argo CD doesn't sync it and Ansible doesn't deploy
-it. Apply it again after every change. It's safe to re-apply; unchanged objects are left as
-they are.
+Before applying the manifests, the role also creates what can't be in git:
+
+| Object | Namespace | From |
+| --- | --- | --- |
+| Secret `grafana-admin` | `monitoring` | `grafana_admin_password` from `host_vars/ansible.yaml` (user `admin`) |
+| Secret `alertmanager-discord` (key `webhook-url`) | `monitoring` | vault variable `alertmanager_discord_webhook_url` |
+| ConfigMaps `rise-application-logs`, `cluster-logs`, `db-server`, `node-memory` (label `grafana_dashboard: "1"`) | `monitoring` | `kubernetes/dashboards/*.json`, listed in `k8s_grafana_dashboards` (role defaults) |
+
+It's safe to re-apply; unchanged objects are left as they are. Objects **removed** from a file
+are not deleted from the cluster: delete them with `kubectl delete`.
+
+`monitoring.yaml` and `loki.yaml` only create Argo CD Applications; Argo CD then installs the Helm
+charts and keeps them in sync (`selfHeal`, `prune`). Change the values in the file, not in the
+cluster.
+
+argocd-server reads `server.insecure` only at startup. The role restarts it when
+`argocd-cmd-params-cm` changes; by hand:
+
+```bash
+kubectl -n argocd rollout restart deploy argocd-server
+```
 
 Check the result:
 
 ```bash
 kubectl get ingress,middleware -n argocd
-kubectl describe ingress argocd-server-ingress -n argocd
+kubectl -n argocd get cm argocd-cmd-params-cm -o jsonpath='{.data.server\.insecure}'   # true
+curl -sI http://<node ip>/                                                             # 200 from Argo CD, no redirect
 ```
 
-Remove it again:
+## `argocd-ingress.yaml`
 
-```bash
-kubectl delete -f kubernetes/argocd-ingress.yaml
-```
+### ConfigMap `argocd-cmd-params-cm`
 
-## Ingress `argocd-server-ingress`
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `server.insecure` | `"true"` | argocd-server serves plain HTTP instead of redirecting to HTTPS |
 
-```yaml
-apiVersion: networking.k8s.io/v1
-kind: Ingress
-metadata:
-  name: argocd-server-ingress
-  namespace: argocd
-  annotations:
-    traefik.ingress.kubernetes.io/router.entrypoints: web, websecure
-    traefik.ingress.kubernetes.io/router.tls: "true"
-    traefik.ingress.kubernetes.io/router.middlewares: argocd-redirect-https@kubernetescrd
-spec:
-  rules:
-  - http:
-      paths:
-      - path: /
-        pathType: Prefix
-        backend:
-          service:
-            name: argocd-server
-            port:
-              name: http
-```
+The ConfigMap is created (empty) by Argo CD's `install.yaml`. `kubectl apply` only manages the
+keys in this file and leaves other keys alone.
 
-### Rules
+### Ingress `argocd-server-ingress`
 
 | Field | Value | Meaning |
 | --- | --- | --- |
+| `router.entrypoints` | `web` | the router only listens on Traefik's HTTP entrypoint (port 80) |
+| `router.tls` | not set | the router serves plain HTTP |
+| `router.middlewares` | `argocd-forwarded-https@kubernetescrd` | requests pass through the Middleware below (format `<namespace>-<name>@kubernetescrd`) |
 | `host` | not set | the rule matches **every** hostname and IP address |
 | `path` / `pathType` | `/` / `Prefix` | every path goes to Argo CD (UI, API, `/auth/callback`) |
-| backend service | `argocd-server` | the Argo CD API and UI server |
-| backend port | `name: http` | Traefik connects to Argo CD over plain HTTP inside the cluster |
+| backend | `argocd-server`, port `http` | Traefik connects to Argo CD over HTTP inside the cluster |
 
-Because there is no `host`, this Ingress is a **catch-all**. Traefik prefers rules with a
-host, so Ingresses for specific hostnames (such as the Rise staging and production hosts)
-still get their own traffic. Every other request goes to Argo CD, including requests to the
-bare node IPs. To serve Argo CD on its own hostname only, add a host to the rule:
+Because there is no `host`, this Ingress is a **catch-all**. Traefik prefers rules with a host,
+so the Rise staging and production hosts still get their own traffic; every other request goes
+to Argo CD, including requests to the bare node IPs. To serve Argo CD on its own hostname only,
+add a host to the rule (the reverse proxy then has to forward that hostname):
 
 ```yaml
 spec:
@@ -83,165 +111,266 @@ spec:
       ...
 ```
 
-That hostname then needs a DNS record pointing to the cluster nodes.
+A wrong middleware reference makes Traefik skip the whole router, so the UI is unreachable.
+Traefik logs it: `kubectl logs -n kube-system deploy/traefik | grep -i middleware`.
 
-The port is referenced by name (`http`) instead of number, so it keeps working if Argo CD's
-Service changes its port numbers.
-
-### Annotations
-
-These are Traefik-specific settings. Traefik reads them from the Ingress and builds a router
-from them.
-
-| Annotation | Value | Meaning |
-| --- | --- | --- |
-| `router.entrypoints` | `web, websecure` | the router listens on both Traefik entrypoints: `web` (port 80) and `websecure` (port 443) |
-| `router.tls` | `"true"` | the router serves TLS. No certificate is configured, so Traefik uses its default self-signed certificate and browsers show a warning. |
-| `router.middlewares` | `argocd-redirect-https@kubernetescrd` | requests pass through the Middleware below before they reach Argo CD |
-
-The middleware reference has the format `<namespace>-<name>@<provider>`: namespace `argocd`,
-name `redirect-https`, defined as a Kubernetes CRD (`kubernetescrd`). If the Middleware is
-renamed or moved to another namespace, this annotation has to change with it. A wrong
-reference makes Traefik skip the whole router, so the UI is unreachable. Traefik logs it:
-
-```bash
-kubectl logs -n kube-system deploy/traefik | grep -i middleware
-```
-
-## Middleware `redirect-https`
-
-```yaml
-apiVersion: traefik.io/v1alpha1
-kind: Middleware
-metadata:
-  name: redirect-https
-  namespace: argocd
-spec:
-  headers:
-    sslRedirect: true
-    customRequestHeaders:
-      X-Forwarded-Proto: "https"
-```
+### Middleware `forwarded-https`
 
 | Setting | Meaning |
 | --- | --- |
-| `headers.sslRedirect: true` | meant to redirect HTTP requests to HTTPS |
-| `customRequestHeaders.X-Forwarded-Proto: "https"` | adds the header `X-Forwarded-Proto: https` to every request forwarded to Argo CD, so Argo CD knows the client used HTTPS even though Traefik talks to it over HTTP |
+| `customRequestHeaders.X-Forwarded-Proto: "https"` | tells Argo CD the visitor used HTTPS at the reverse proxy, so the links, redirects and secure cookies it builds use `https://` |
 
-## Request flow
+The reverse proxy probably sends this header itself, but Traefik doesn't trust forwarded
+headers from outside by default and replaces it with `http`. The alternative is trusting the
+proxy's IP in Traefik (`ports.web.forwardedHeaders.trustedIPs` in `traefik-config.yaml`); then
+this Middleware isn't needed.
 
-```
-browser ──https──▶ node :443 ──▶ Traefik (entrypoint websecure, TLS ends here)
-                                   └─ router from argocd-server-ingress
-                                        └─ middleware argocd-redirect-https
-                                             (adds X-Forwarded-Proto: https)
-                                             └─ http ──▶ Service argocd-server :http ──▶ Argo CD
-```
+## `traefik-config.yaml`
 
-TLS ends at Traefik. From there to Argo CD the traffic is plain HTTP inside the cluster.
+k3s installs Traefik with its own Helm chart; a `HelmChartConfig` named `traefik` in
+`kube-system` overrides its values, and k3s re-deploys Traefik when it changes.
 
-## Checks and known issues
+| Value | Meaning |
+| --- | --- |
+| `providers.kubernetesIngress.allowEmptyServices: true` | an Ingress whose Service has no ready pods keeps its router and gets a 503, instead of being dropped (404) |
+| `providers.kubernetesCRD.allowEmptyServices: true` | the same for Traefik's own CRDs |
+| `logs.access.enabled: true`, `logs.access.format: json` | one JSON line per request on stdout; Alloy sends it to Loki (dashboard "Cluster logs") |
 
-The manifest depends on the Traefik and Argo CD versions in the cluster, which this repository
-doesn't pin. Check these points when the UI doesn't load or redirects in a loop.
+The Rise app repo (`.config/base/maintenance`) needs this: its errors middleware turns that 503
+into the maintenance page. Without it, requests for a Rise host with no ready pods fall through
+to the Argo CD catch-all above.
 
-### 1. `sslRedirect` doesn't exist in Traefik v3
+## Rise Applications
 
-`sslRedirect` was deprecated in Traefik v2 and removed from the headers middleware in
-Traefik v3, which recent k3s versions ship. On v3 the setting is ignored, so HTTP isn't
-redirected. Check the version:
+`rise-applications.yaml` is an **ApplicationSet**: a template plus a list generator. Argo CD's
+ApplicationSet controller (part of the standard install) creates one Application per list entry
+and keeps it equal to the template.
 
-```bash
-kubectl -n kube-system get deploy traefik -o jsonpath='{.spec.template.spec.containers[0].image}'
-```
+| Application | Branch | Path in the Rise repo | Namespace |
+| --- | --- | --- | --- |
+| `rise-staging` | `main` | `.config/overlays/staging` | `staging` |
+| `rise-production` | `release` | `.config/overlays/production` | `production` |
 
-The v3 way to redirect is a `redirectScheme` Middleware. Keep the header in a Middleware of
-its own:
+The repo is private and registered in Argo CD by its SSH URL (repository secret
+`repo-1608328438`); Argo CD matches credentials by exact URL, so keep `repoURL` on the SSH form.
 
-```yaml
-apiVersion: traefik.io/v1alpha1
-kind: Middleware
-metadata:
-  name: redirect-https
-  namespace: argocd
-spec:
-  redirectScheme:
-    scheme: https
-    permanent: true
----
-apiVersion: traefik.io/v1alpha1
-kind: Middleware
-metadata:
-  name: forwarded-https
-  namespace: argocd
-spec:
-  headers:
-    customRequestHeaders:
-      X-Forwarded-Proto: "https"
-```
+| Setting | Meaning |
+| --- | --- |
+| `syncPolicy.automated` (`prune`, `selfHeal`), `CreateNamespace=true` | same as before: git is the truth, removed resources are deleted, the namespace is created |
+| `ignoreApplicationDifferences` on `selfHeal` | the controller doesn't reset `selfHeal` on a generated Application, so the Rise repo's emergency maintenance procedure (`.config/base/maintenance/README.md`) can turn it off for one environment. **Turn it back on afterwards**: nothing else will |
+| `preserveResourcesOnDeletion: true` | deleting the ApplicationSet (or removing a list entry) deletes the Application but leaves the pods, services and ingress running |
 
-Reference both in the annotation, separated by a comma:
-`argocd-redirect-https@kubernetescrd, argocd-forwarded-https@kubernetescrd`.
+Every other field is owned by the ApplicationSet: an edit to `rise-staging` or `rise-production`
+in the UI or with `kubectl` is undone. Change this file instead.
 
-### 2. `router.tls: "true"` on port 80
+To add an environment, add a list entry (`env` = overlay folder = namespace) and follow
+"Adding an environment" in the Rise repo's `.config/overlays/README.md`.
 
-With `router.tls: "true"` the router only accepts TLS connections. On the `web` entrypoint
-(port 80) clients send plain HTTP, so those requests don't match this router and never reach
-the redirect: they get a 404 from Traefik instead. Test it:
+Check:
 
 ```bash
-curl -sI http://<node ip>/
-curl -skI https://<node ip>/
+kubectl -n argocd get applicationset rise -o jsonpath='{.status.conditions}'
+kubectl -n argocd get applications -o custom-columns='NAME:.metadata.name,OWNER:.metadata.ownerReferences[0].name'   # rise-* owned by rise
 ```
 
-The usual setup is two routers: one on `web` that only redirects, and one on `websecure` with
-TLS. With Ingress annotations that means two Ingress objects, or a Traefik `IngressRoute`
-for each. Another option is a global redirect on the `web` entrypoint in Traefik's own
-configuration (on k3s through a `HelmChartConfig` for Traefik).
+## Monitoring
 
-### 3. Argo CD must serve plain HTTP
+`monitoring.yaml` installs the Helm chart
+[kube-prometheus-stack](https://github.com/prometheus-community/helm-charts/tree/main/charts/kube-prometheus-stack)
+(`90.0.0`) as release `monitoring` in namespace `monitoring`.
 
-Traefik forwards to Argo CD over HTTP. By default `argocd-server` answers HTTP requests with a
-redirect to HTTPS, which ends in a redirect loop behind a TLS-terminating proxy. Argo CD's
-documented setting for this setup is `server.insecure: "true"` in the ConfigMap
-`argocd-cmd-params-cm`:
+```
+node_exporter (k3s nodes + db, Ansible) ─┐
+postgres_exporter (db VM, Ansible) ──────┤
+kubelet / cAdvisor, API server ──────┼─▶ Prometheus ──▶ alert rules ──▶ Alertmanager ──▶ Discord
+kube-state-metrics, CoreDNS ─────────┘        │
+                                              └──────────▶ Grafana ◀── Loki ◀── Rise (Serilog)
+```
+
+| Component | Notes |
+| --- | --- |
+| Prometheus | 10 days retention, 10Gi volume. Every series gets `cluster="rise"` (default scrape class); the dotdc dashboards filter on it |
+| node_exporter | not deployed by the chart: every host already runs it on `:9100` (Ansible role `node_exporter`, a second one would clash on the port). Prometheus finds the k3s nodes through the Kubernetes API (`additionalScrapeConfigs`, job `node-exporter`, label `node`). The `db` VM is no k3s node: it is a static target (`10.11.2.113:9100`, scrape job `node-exporter-db` relabelled to job `node-exporter`, label `node="db"`), so the node alerts cover it too. UFW on `db` opens 9100 to the build server and the k3s nodes. `web` is not scraped by the cluster |
+| postgres_exporter | on the `db` VM (Ansible role `postgres_exporter`, tag `monitoring`), port `9187`, open only to the k3s nodes. Logs in over the local socket as role `prometheus` (peer auth, member of `pg_monitor`), so no password. Scraped as job `postgres` with a static target (`additionalScrapeConfigs`, label `node="db"`): change the IP there if `db` moves |
+| kube-state-metrics | deployed by the chart; source of the `kube_deployment_*` metrics used by the Rise alerts |
+| Dropped metrics | k3s runs the control plane in one process, so the kubelet's `/metrics` also returned every `apiserver_*`, `etcd_*`, `scheduler_*` and `workqueue_*` series already scraped by job `apiserver` (and dashboards without a `job` filter counted them twice). Those are dropped from job `kubelet`, and the unused `_bucket` histograms from job `apiserver` (except `apiserver_client_certificate_expiration_seconds_bucket`, used by an alert). The chart's API server SLO/burn-rate rules are off, as they need those histograms. Before this, Prometheus held ~149k series, 70k from `kubelet` and 50k from `apiserver` |
+| Not scraped | kube-controller-manager, kube-scheduler, etcd, kube-proxy: embedded in k3s and not exposed separately. Their rules are off too, so they don't alert |
+| Alertmanager | config from the `AlertmanagerConfig` named `discord` (see [Alerting](#alerting)) |
+| Grafana | admin user from secret `grafana-admin`, 1Gi volume, data sources Prometheus (from the chart) and Loki |
+
+### Access
+
+| Where | URL |
+| --- | --- |
+| Private network | `http://10.11.3.71:3001` (Service type LoadBalancer on port 3001; UFW opens 3001 only on the control plane, from `10.11.0.0/16`) |
+| Later, through the reverse proxy | `monitoring.bnb1-gent01.vichogent.be` (Ingress on Traefik's `web` entrypoint is ready). When it goes live, set `grafana.ini.server.root_url` to the https URL |
+
+### Dashboards
+
+| Folder | Dashboards | Source |
+| --- | --- | --- |
+| Kubernetes | Global, Namespaces, Nodes, Pods, API server, CoreDNS | [dotdc/grafana-dashboards-kubernetes](https://github.com/dotdc/grafana-dashboards-kubernetes), downloaded at Grafana start (`master` branch, not pinned) |
+| General | Application logs | `kubernetes/dashboards/application-logs.json`, loaded through the dashboard sidecar |
+| General | Cluster logs | `kubernetes/dashboards/cluster-logs.json`, loaded through the dashboard sidecar |
+| General | Database server (db) | `kubernetes/dashboards/db-server.json`, loaded through the dashboard sidecar: host (CPU, load, memory, disks, network, services, last backup) and PostgreSQL (connections, transactions, rows, cache hit ratio, size, locks, deadlocks, temp files, longest transaction), with a database filter |
+| General | Node memory | `kubernetes/dashboards/node-memory.json`, loaded through the dashboard sidecar: per node memory available, PSI (some/full), major page faults, swap, OOM kills, and memory requests/limits vs allocatable (overcommit), with a node filter |
+
+The chart's own ~20 dashboards are off (`defaultDashboardsEnabled: false`).
+
+### Alerting
+
+Alert rules are evaluated by Prometheus and sent by Alertmanager to Discord.
+
+Besides the chart's default rules (pods crash-looping or not ready, deployments short of
+replicas, nodes not ready, kubelet/API server down, targets down, PVCs filling up,
+`NodeSystemdServiceFailed`, …), `monitoring.yaml` adds:
+
+| Alert | Fires when | Severity |
+| --- | --- | --- |
+| `RiseDown` | `rise-server` has 0 available pods for 2 min while it should have more (planned maintenance with `replicas: 0` stays quiet) | critical |
+| `RiseDegraded` | fewer available pods than desired for 10 min | warning |
+| `RiseMaintenancePageDown` | `rise-maintenance` has no available pods for 5 min | warning |
+| `ContainerRestarted` | a container restarted in the last 5 min; the message gives the reason (`OOMKilled`, `Error`, …). Deleted or rolled-out pods don't count | warning |
+| `PodEvicted` | a pod was evicted (e.g. node memory or disk pressure); fires until the evicted pod object is cleaned up | warning |
+| `NodeExporterDown` | a node_exporter is unreachable for 5 min | critical |
+| `NodeDiskAlmostFull` / `NodeDiskFull` | < 10% free for 10 min / < 5% free for 5 min | warning / critical |
+| `NodeMemoryLow` | < 10% memory available for 10 min | warning |
+| `NodeCPUHigh` | CPU > 90% for 15 min | warning |
+| `PostgresExporterDown` | postgres_exporter unreachable for 5 min | critical |
+| `PostgresDown` | the exporter can't connect to PostgreSQL for 2 min | critical |
+| `PostgresTooManyConnections` | > 80% of `max_connections` in use for 5 min | warning |
+| `PostgresDeadlocks` | a deadlock in the last 10 min | warning |
+
+Routing (`AlertmanagerConfig` `discord`):
+
+- grouped by `alertname` and `namespace`, first message after 30 s, repeated every 12 h while
+  firing, plus a message when resolved;
+- `Watchdog`, `InfoInhibitor` and `severity="info"` go nowhere;
+- a firing `critical` alert suppresses the `warning` of the same alert in the same namespace.
+
+The webhook URL is never in git: the Discord receiver reads key `webhook-url` from the Secret
+`alertmanager-discord`, which Ansible creates from the vault. To change the URL, edit
+`alertmanager_discord_webhook_url` with `ansible-vault edit ansible/group_vars/all/vault.yaml`
+and run the playbook.
+
+Test the whole chain by scaling staging to 0 for ~3 minutes: `RiseDown` posts to Discord, and
+posts again when it's resolved.
+
+## Storage
+
+Volumes use k3s' `local-path` storage: a folder on one node under
+`/var/lib/rancher/k3s/storage`. On the nodes in the inventory group `k3s_storage` (dpo-18 =
+`ansible`, dpo-54 = `k3s-control`) the Ansible role `k3s_storage` bind-mounts
+`/home/vicuser/k3s-storage` (on the 50GB data disk) at that path and labels the node
+`rise/storage=data`. Loki has `nodeSelector: rise/storage: data`, so its volume is always
+created on the data disk. dpo-53 (`k3s-node-1`) has no data disk and runs none of them.
+
+Prometheus and Grafana run only on the nodes in the inventory group `k3s_monitoring` (now
+`ansible`, the build server): the role labels those nodes `rise/monitoring=true`, removes the
+label from the other `k3s_storage` nodes, and both have `nodeSelector: rise/monitoring: "true"`.
+That keeps them off the control plane, which runs the CI runners. A `k3s_monitoring` node must
+also be in `k3s_storage`, or their volumes don't land on the data disk.
+
+Moving them to another node: change the group, run Ansible (tag `storage`), then recreate
+their volumes as below, because a local-path volume can't follow its pod. You lose the
+Prometheus history and Grafana's users/preferences; the dashboards come back from ConfigMaps.
 
 ```bash
-kubectl -n argocd get cm argocd-cmd-params-cm -o yaml
-kubectl -n argocd patch cm argocd-cmd-params-cm --type merge -p '{"data":{"server.insecure":"true"}}'
-kubectl -n argocd rollout restart deploy argocd-server
+kubectl -n monitoring get pvc                                   # find both claim names
+kubectl -n monitoring delete pvc <prometheus-…-db-…-0> <monitoring-grafana>
+kubectl -n monitoring delete pod -l app.kubernetes.io/name=prometheus
+kubectl -n monitoring delete pod -l app.kubernetes.io/name=grafana
+kubectl -n monitoring get pods -o wide                          # both on the new node
 ```
 
-That setting isn't in this repository. Note it down if you set it, so it's set again after a
-reinstall.
+A volume stays on the node it was created on; its pod can only run there. To see where they
+are:
 
-### 4. Self-signed certificate
-
-Without a certificate Traefik serves its default self-signed one. Browsers warn about it, and
-the `argocd` CLI needs `--insecure` to log in through this Ingress. For a trusted
-certificate, give the Ingress a host and a `tls` section with a certificate Secret, for example
-from cert-manager with Let's Encrypt:
-
-```yaml
-spec:
-  tls:
-  - hosts:
-    - argocd.bnb1-gent01.vichogent.be
-    secretName: argocd-tls
+```bash
+kubectl get pv -o custom-columns='CLAIM:.spec.claimRef.name,NODE:.spec.nodeAffinity.required.nodeSelectorTerms[0].matchExpressions[0].values[0],PATH:.spec.local.path,SIZE:.spec.capacity.storage'
 ```
 
-### 5. Catch-all exposure
+## Logs (Loki)
 
-Because the rule has no host, the Argo CD login page answers on every address that reaches
-Traefik. Adding a host (see [Rules](#rules)) limits that.
+`loki.yaml` installs the Helm chart `loki` (`6.24.0`) as release `loki` in namespace
+`monitoring`: one pod (single-binary mode), filesystem storage on a 10Gi volume, 7 days
+retention, no gateway, caches, canary or MinIO. It receives pushes and queries on
+`http://loki.monitoring:3100`.
+
+The Rise app pushes its logs itself (Serilog sink `Serilog.Sinks.Grafana.Loki` in
+`Program.cs`) when `Loki__Url` is set. Ansible sets it only in `rise-secrets` of the cluster
+(`app_loki_url` in `group_vars/k3s_server`); on the prod VM's Docker deployment it stays empty,
+which turns the sink off.
+
+Every log line carries two labels: `app="rise"` and `env` = the ASP.NET environment
+(`Production` for production, `Staging` for staging). Useful queries in **Explore → Loki**:
+
+| What | LogQL |
+| --- | --- |
+| everything | `{app="rise"}` |
+| one environment | `{app="rise", env="Staging"}` |
+| API requests (one line per FastEndpoints call, from `GlobalResponseLogger`) | `{app="rise"} \|= "responded"` |
+| failed requests | `{app="rise"} \|= "responded" \| json StatusCode="StatusCode" \| StatusCode >= 400` |
+
+Only API calls produce `responded` lines; page loads, static files and health probes don't. With
+no API traffic the request charts on the "Application logs" dashboard stay empty.
+
+## Cluster logs (Alloy)
+
+`alloy.yaml` installs the Helm chart `alloy` (`1.14.4`, Alloy `v1.21.3`) as release `alloy` in
+namespace `monitoring`: a DaemonSet, so one pod per node. Each pod finds the pods on its own node
+through the Kubernetes API, reads their log files under `/var/log/pods` (hostPath `/var/log`), parses
+the CRI format and pushes the lines to `http://loki.monitoring:3100`.
+
+```
+pod stdout/stderr ──▶ /var/log/pods/<ns>_<pod>_<uid>/<container>/*.log ──▶ Alloy (same node) ──▶ Loki
+```
+
+Namespaces `staging` and `production` are **skipped**: Rise already pushes its own logs (see above),
+collecting them again would store everything twice.
+
+| Label | Value |
+| --- | --- |
+| `source` | always `cluster` (Rise's own logs don't have it) |
+| `namespace`, `pod`, `container`, `node` | from Kubernetes |
+| `workload` | pod label `app.kubernetes.io/name`, else `app`; missing when the pod has neither |
+
+Useful queries:
+
+| What | LogQL |
+| --- | --- |
+| Argo CD | `{source="cluster", namespace="argocd"}` |
+| one Argo CD component | `{source="cluster", namespace="argocd", container="argocd-application-controller"}` |
+| Traefik | `{source="cluster", namespace="kube-system", container="traefik"}` |
+| Traefik requests that failed | `{source="cluster", container="traefik"} \| json \| DownstreamStatus >= 400` |
+| the monitoring stack | `{source="cluster", namespace="monitoring"}` |
+
+The dashboard **Cluster logs** has a namespace/pod picker and a search box, log volume per namespace,
+error lines per pod, and a Traefik section (requests per status code and per host, failed requests).
+
+Alloy's own metrics are scraped through a ServiceMonitor (`serviceMonitor.enabled`). Its UI is on
+port 12345 of each pod: `kubectl -n monitoring port-forward ds/alloy 12345`.
+
+All these logs share Loki's 10Gi volume and 7 days retention. Check the usage now and then:
+`kubectl -n monitoring exec loki-0 -c loki -- df -h /var/loki`.
 
 ## Troubleshooting
 
 | Symptom | Cause | Check |
 | --- | --- | --- |
-| 404 page not found from Traefik | no router matches: HTTP on port 80 (issue 2), or the Ingress isn't applied | `kubectl get ingress -n argocd`, `curl -skI https://<node ip>/` |
-| Redirect loop (`ERR_TOO_MANY_REDIRECTS`) | Argo CD redirects to HTTPS itself (issue 3) | `server.insecure` in `argocd-cmd-params-cm` |
+| Redirect loop (`ERR_TOO_MANY_REDIRECTS`) | argocd-server still redirects to HTTPS: `server.insecure` missing or argocd-server not restarted | `kubectl -n argocd get cm argocd-cmd-params-cm -o yaml`, then restart |
+| 404 page not found from Traefik | no router matches: Ingress not applied, or the proxy connects on 443 instead of 80 | `kubectl get ingress -n argocd`, `curl -sI http://<node ip>/` |
 | UI unreachable, Traefik logs "middleware does not exist" | wrong middleware reference or Middleware not applied | `kubectl get middleware -n argocd` |
-| HTTP isn't redirected to HTTPS | `sslRedirect` ignored on Traefik v3 (issue 1) | Traefik version |
-| 502 Bad Gateway / Service Unavailable | `argocd-server` isn't running | `kubectl get pods -n argocd` |
-| Certificate warning in the browser | Traefik's default certificate (issue 4) | expected without a `tls` section |
+| Login works but redirects go to `http://` | `X-Forwarded-Proto` doesn't reach Argo CD | `kubectl get middleware forwarded-https -n argocd` |
+| 502 Bad Gateway / 503 Service Unavailable | `argocd-server` isn't running | `kubectl get pods -n argocd` |
+| Argo CD sync of `monitoring` hangs on "waiting for healthy state of …" | a pod of the chart doesn't become ready; hooks only run after that | `kubectl -n monitoring get pods`, then `describe` / `logs` of the unready pod |
+| Grafana dashboards empty, Explore has no Prometheus | Grafana updated its bundled plugins at startup and failed (read-only directory), leaving the data source without a plugin (`Could not find plugin definition`) | `preinstall_auto_update: false` must be in `grafana.ini`; `kubectl -n monitoring logs deploy/monitoring-grafana -c grafana \| grep -i plugin` |
+| dotdc dashboards empty, `cluster` filter set to a value no current data has | the `cluster` label changed; old series still fill the filter | `count by (cluster) (up)` in Explore; every series should have `cluster="rise"` |
+| No Alertmanager pod, operator logs `failed to initialize from secret` | invalid Alertmanager config (e.g. a field this version doesn't know) | `kubectl -n monitoring logs deploy/monitoring-kube-prometheus-operator \| grep -i error` |
+| No Discord messages | secret `alertmanager-discord` missing or wrong URL | `kubectl -n monitoring get secret alertmanager-discord`, Alertmanager logs |
+| No logs in Loki | `Loki__Url` not in `rise-secrets` or pods not restarted, or Loki not running | `kubectl -n staging get secret rise-secrets -o jsonpath='{.data.Loki__Url}' \| base64 -d`, `kubectl -n monitoring get pods -l app.kubernetes.io/name=loki` |
+| No PostgreSQL data, `up{job="postgres"}` is 0 | exporter not running or port 9187 blocked on `db` | on `db`: `systemctl status prometheus-postgres-exporter`, `curl -s localhost:9187/metrics \| grep pg_up`, `ufw status \| grep 9187` |
+| `pg_up` is 0 | exporter runs but can't log in (role `prometheus` missing or peer auth not allowed in `pg_hba.conf`) | on `db`: `journalctl -u prometheus-postgres-exporter`, `sudo -u prometheus psql -h /run/postgresql -d postgres -c 'select 1'` |
+| No logs from a namespace in Loki | Alloy pod not running on that node, or the namespace is `staging`/`production` (skipped on purpose) | `kubectl -n monitoring get pods -l app.kubernetes.io/name=alloy -o wide`, `kubectl -n monitoring logs ds/alloy -c alloy \| grep -i error` |
+| Loki rejects pushes (`429`, `rate limit`) | more log volume than Loki's default ingestion limits | Alloy logs; raise `loki.limits_config.ingestion_rate_mb` in `loki.yaml` |
+| Grafana pod stuck in `Init:` | an init container doesn't finish (e.g. a dashboard download) | `kubectl -n monitoring get pod <pod> -o jsonpath='{.status.initContainerStatuses}'` |

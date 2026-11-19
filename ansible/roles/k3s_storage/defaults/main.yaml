@@ -1,0 +1,4 @@
+k3s_storage_dir: /home/vicuser/k3s-storage
+k3s_storage_mountpoint: /var/lib/rancher/k3s/storage
+k3s_storage_node_label: rise/storage=data
+k3s_monitoring_node_label: rise/monitoring

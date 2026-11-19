@@ -1,0 +1,18 @@
+# Keep routers of Ingresses without ready pods (503 instead of 404), for the Rise maintenance page.
+apiVersion: helm.cattle.io/v1
+kind: HelmChartConfig
+metadata:
+  name: traefik
+  namespace: kube-system
+spec:
+  valuesContent: |-
+    providers:
+      kubernetesIngress:
+        allowEmptyServices: true
+      kubernetesCRD:
+        allowEmptyServices: true
+    # One JSON line per request on stdout, collected into Loki by Alloy.
+    logs:
+      access:
+        enabled: true
+        format: json

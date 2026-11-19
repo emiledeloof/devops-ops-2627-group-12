@@ -1,0 +1,96 @@
+- name: Install Loki
+  ansible.builtin.apt:
+    name: loki
+    state: present
+    update_cache: true
+
+- name: Look up the loki user
+  ansible.builtin.getent:
+    database: passwd
+    key: loki
+
+# Own journal namespace: capped, and not forwarded to syslog.
+- name: Configure the loki journal namespace
+  ansible.builtin.copy:
+    dest: /etc/systemd/journald@loki.conf
+    content: |
+      [Journal]
+      Storage=persistent
+      SystemMaxUse={{ loki_journal_max_use }}
+      ForwardToSyslog=no
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart loki journal
+
+- name: Create the Loki data image
+  ansible.builtin.shell: |
+    set -e
+    fallocate -l {{ loki_data_size }} {{ loki_data_image }}
+    chmod 0600 {{ loki_data_image }}
+    mkfs.ext4 -q -F -m 0 {{ loki_data_image }}
+  args:
+    creates: "{{ loki_data_image }}"
+  notify: Restart loki
+
+- name: Mount the Loki data image
+  ansible.posix.mount:
+    path: "{{ loki_data_dir }}"
+    src: "{{ loki_data_image }}"
+    fstype: ext4
+    opts: "loop,nofail,x-systemd.requires-mounts-for={{ loki_data_image | dirname }}"
+    state: mounted
+
+- name: Give the loki user its data directory
+  ansible.builtin.file:
+    path: "{{ loki_data_dir }}"
+    state: directory
+    owner: loki
+    group: "{{ getent_passwd.loki[2] }}"
+    mode: "0750"
+
+- name: Configure Loki
+  ansible.builtin.template:
+    src: config.yml.j2
+    dest: /etc/loki/config.yml
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart loki
+
+- name: Create the loki unit drop-in directory
+  ansible.builtin.file:
+    path: /etc/systemd/system/loki.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Run Loki with its own journal and only once its data is mounted
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/loki.service.d/limits.conf
+    content: |
+      [Unit]
+      RequiresMountsFor={{ loki_data_dir }}
+
+      [Service]
+      LogNamespace=loki
+    owner: root
+    group: root
+    mode: "0644"
+  notify:
+    - Reload systemd
+    - Restart loki
+
+- name: Ensure Loki is enabled and started
+  ansible.builtin.service:
+    name: loki
+    state: started
+    enabled: true
+
+- name: Allow Loki from the app server only
+  community.general.ufw:
+    rule: allow
+    port: "3100"
+    proto: tcp
+    src: "{{ hostvars['web'].ansible_host }}"

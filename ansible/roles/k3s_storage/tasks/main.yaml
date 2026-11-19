@@ -1,0 +1,43 @@
+- name: Create the storage directory on the data disk
+  ansible.builtin.file:
+    path: "{{ k3s_storage_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Create the local-path directory
+  ansible.builtin.file:
+    path: "{{ k3s_storage_mountpoint }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+# local-path-provisioner creates every volume of this node under the mountpoint.
+- name: Bind-mount the data disk directory as local-path storage
+  ansible.posix.mount:
+    path: "{{ k3s_storage_mountpoint }}"
+    src: "{{ k3s_storage_dir }}"
+    fstype: none
+    opts: "bind,nofail,x-systemd.requires-mounts-for={{ k3s_storage_dir | dirname }}"
+    state: mounted
+
+- name: Label the node for the monitoring workloads
+  ansible.builtin.command: kubectl label node {{ ansible_facts.hostname }} {{ k3s_storage_node_label }} --overwrite
+  environment:
+    KUBECONFIG: "{{ hostvars['k3s-control'].k8s_kubeconfig }}"
+  delegate_to: k3s-control
+  register: k3s_storage_label
+  changed_when: "'not labeled' not in k3s_storage_label.stdout"
+
+# Set on the k3s_monitoring hosts, removed from the others, so the inventory decides where they run.
+- name: Label or unlabel the node for Prometheus and Grafana
+  ansible.builtin.command: >-
+    kubectl label node {{ ansible_facts.hostname }}
+    {{ k3s_monitoring_node_label ~ ('=true --overwrite' if inventory_hostname in groups['k3s_monitoring'] | default([]) else '-') }}
+  environment:
+    KUBECONFIG: "{{ hostvars['k3s-control'].k8s_kubeconfig }}"
+  delegate_to: k3s-control
+  register: k3s_monitoring_label
+  changed_when: "'not labeled' not in k3s_monitoring_label.stdout and 'not found' not in k3s_monitoring_label.stdout"
