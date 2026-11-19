@@ -18,3 +18,11 @@ jobs:
           DB_NAME: ${{ vars.DB_NAME }}
           PG_VERSION: ${{ vars.PG_VERSION }}
         run: bash scripts/restore-test.sh
+        
+      - name: Report success to Uptime Kuma
+        if: success()
+        run: curl -fsS -m 10 --retry 3 "${{ secrets.KUMA_RESTORE_PUSH_URL }}?status=up&msg=OK" > /dev/null || true
+
+      - name: Report failure to Uptime Kuma
+        if: failure()
+        run: curl -fsS -m 10 --retry 3 -G "${{ secrets.KUMA_RESTORE_PUSH_URL }}" --data-urlencode "status=down" --data-urlencode "msg=restore test failed" > /dev/null || true

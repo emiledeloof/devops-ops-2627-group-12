@@ -53,5 +53,11 @@ rsync -t --perms --chmod=D0750,F0640 \
   "$FINAL" "$TARGET:"
 echo "Offsite copy OK"
 
+{% if backup_push_url is defined %}
+if [ "${1:-}" != "--ssh" ]; then
+  curl -fsS -m 10 --retry 3 "{{ backup_push_url }}?status=up&msg=OK" > /dev/null || true
+fi
+{% endif %}
+
 find "$DIR" -maxdepth 1 -name "${DB}_*.dump.age" -mtime +"$RETENTION_DAYS" -delete
 echo "Done: $(basename "$FINAL")"
