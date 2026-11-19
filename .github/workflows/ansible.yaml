@@ -18,6 +18,7 @@ jobs:
           ~/.local/bin/ansible-galaxy collection install community.postgresql
           ~/.local/bin/ansible-galaxy collection install community.general
           ~/.local/bin/ansible-galaxy collection install ansible.posix
+          ~/.local/bin/ansible-galaxy collection install community.docker
 
       - name: Run Ansible playbook
         run: |
