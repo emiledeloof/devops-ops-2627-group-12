@@ -16,6 +16,7 @@
     image: "{{ uptime_kuma_image }}"
     state: started
     restart_policy: unless-stopped
+    memory: "{{ uptime_kuma_memory }}"
     ports:
       - "{{ uptime_kuma_port }}:3001"
     volumes:

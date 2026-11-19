@@ -38,7 +38,8 @@
         ufw_rules:
           - { port: 22, proto: tcp, comment: ssh }
           - { port: 3000, proto: tcp, comment: grafana }
-          - { port: 3001, proto: tcp, comment: uptime-kuma }
+          # Uptime Kuma. Not 3001: the cluster Grafana (LoadBalancer) uses it.
+          - { port: 3002, proto: tcp, from: "{{ k3s_api_clients }}", comment: uptime-kuma }
           # Also in the Kubernetes play; listed here too, so the cleanup below keeps them.
           - { port: 80, proto: tcp, comment: "k3s traefik http" }
           - { port: 443, proto: tcp, comment: "k3s traefik https" }

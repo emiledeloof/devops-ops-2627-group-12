@@ -1,4 +1,16 @@
+# Pinned to a fixed version. Check Docker Hub (louislam/uptime-kuma)
+# for the current 2.x tag. latest still points to v1, so do not use it.
+# -slim = without embedded MariaDB and Chromium (we use SQLite).
 uptime_kuma_image: "louislam/uptime-kuma:2.3.0-slim"
 uptime_kuma_container: uptime-kuma
-uptime_kuma_port: 3001
+
+# Host port. Not 3001: the cluster Grafana is a LoadBalancer Service on 3001, which
+# k3s ServiceLB publishes on every node, including the build server. 3000 is the
+# Ansible-installed Grafana.
+uptime_kuma_port: 3002
+
 uptime_kuma_volume: uptime-kuma-data
+
+# The build server has 3.8 GiB RAM and no swap. The limit keeps a runaway container
+# from taking the whole VM down.
+uptime_kuma_memory: "512m"
