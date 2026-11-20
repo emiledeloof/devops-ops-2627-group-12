@@ -16,3 +16,7 @@ spec:
       access:
         enabled: true
         format: json
+    # Chart default, made explicit: scraped by the PodMonitor `traefik` (monitoring.yaml).
+    metrics:
+      prometheus:
+        entryPoint: metrics

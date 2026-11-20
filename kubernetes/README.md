@@ -8,6 +8,7 @@ Cluster configuration kept in this repository.
 | `traefik-config.yaml` | a k3s `HelmChartConfig` for the bundled Traefik: `allowEmptyServices`, needed by the Rise maintenance page, and JSON access logs |
 | `monitoring.yaml` | Argo CD Application `monitoring`: kube-prometheus-stack (Prometheus, Alertmanager, Grafana, kube-state-metrics), alert rules and the Discord receiver. See [Monitoring](#monitoring) |
 | `loki.yaml` | Argo CD Application `loki`: Loki in single-binary mode, stores the logs. See [Logs](#logs-loki) |
+| `blackbox.yaml` | Argo CD Application `blackbox`: blackbox-exporter, checks the public Rise URLs over HTTP. See [User-facing alerts](#user-facing-alerts) |
 | `alloy.yaml` | Argo CD Application `alloy`: Grafana Alloy on every node, sends the logs of the cluster's pods to Loki. See [Cluster logs](#cluster-logs-alloy) |
 | `argocd-notifications.yaml` | Argo CD notifications to Discord (`argocd-notifications-cm`): sync succeeded, sync failed and health degraded. See [Argo CD notifications](#argo-cd-notifications) |
 | `rise-applications.yaml` | Argo CD ApplicationSet `rise`: generates the Applications `rise-staging` and `rise-production` for the Rise app repo. See [Rise Applications](#rise-applications) |
@@ -54,7 +55,7 @@ Before applying the manifests, the role also creates what can't be in git:
 | Secret `grafana-admin` | `monitoring` | `grafana_admin_password` from `host_vars/ansible.yaml` (user `admin`) |
 | Secret `alertmanager-discord` (key `webhook-url`) | `monitoring` | vault variable `alertmanager_discord_webhook_url` |
 | Secret `argocd-notifications-secret` (key `discord-webhook-url`) | `argocd` | `argocd_discord_webhook_url` (role defaults; same webhook as Alertmanager) |
-| ConfigMaps `rise-application-logs`, `cluster-logs`, `db-server`, `node-memory` (label `grafana_dashboard: "1"`) | `monitoring` | `kubernetes/dashboards/*.json`, listed in `k8s_grafana_dashboards` (role defaults) |
+| ConfigMaps `rise-application-logs`, `cluster-logs`, `db-server`, `node-memory`, `rise-http` (label `grafana_dashboard: "1"`) | `monitoring` | `kubernetes/dashboards/*.json`, listed in `k8s_grafana_dashboards` (role defaults) |
 
 It's safe to re-apply; unchanged objects are left as they are. Objects **removed** from a file
 are not deleted from the cluster: delete them with `kubectl delete`.
@@ -216,6 +217,7 @@ kube-state-metrics, CoreDNS ─────────┘        │
 | General | Cluster logs | `kubernetes/dashboards/cluster-logs.json`, loaded through the dashboard sidecar |
 | General | Database server (db) | `kubernetes/dashboards/db-server.json`, loaded through the dashboard sidecar: host (CPU, load, memory, disks, network, services, last backup) and PostgreSQL (connections, transactions, rows, cache hit ratio, size, locks, deadlocks, temp files, longest transaction), with a database filter |
 | General | Node memory | `kubernetes/dashboards/node-memory.json`, loaded through the dashboard sidecar: per node memory available, PSI (some/full), major page faults, swap, OOM kills, and memory requests/limits vs allocatable (overcommit), with a node filter |
+| General | Rise HTTP | `kubernetes/dashboards/rise-http.json`, loaded through the dashboard sidecar: public URL status and uptime, requests by status code, 5xx share and p50/p95/p99 response time (Traefik), blackbox check duration per phase and TLS certificate expiry, with an environment filter. See [User-facing alerts](#user-facing-alerts) |
 
 The chart's own ~20 dashboards are off (`defaultDashboardsEnabled: false`).
 
@@ -242,6 +244,10 @@ replicas, nodes not ready, kubelet/API server down, targets down, PVCs filling u
 | `PostgresDown` | the exporter can't connect to PostgreSQL for 2 min | critical |
 | `PostgresTooManyConnections` | > 80% of `max_connections` in use for 5 min | warning |
 | `PostgresDeadlocks` | a deadlock in the last 10 min | warning |
+| `RiseHighErrorRate` | > 5% of requests get a 5xx for 5 min (needs > 0.05 req/s) | warning |
+| `RiseSlowResponses` | p95 response time > 2 s for 10 min (needs > 0.05 req/s) | warning |
+| `RiseUnreachable` | the public URL fails its blackbox check for 3 min | critical |
+| `BlackboxProbeNotRunning` | the blackbox probes aren't scraped for 10 min, so `RiseUnreachable` can't fire | warning |
 
 Routing (`AlertmanagerConfig` `discord`):
 
@@ -257,6 +263,32 @@ and run the playbook.
 
 Test the whole chain by scaling staging to 0 for ~3 minutes: `RiseDown` posts to Discord, and
 posts again when it's resolved.
+
+### User-facing alerts
+
+The rules above mostly look at pods, nodes and the database. Group `rise-http` checks what a
+visitor gets, per namespace:
+
+- **Traefik metrics.** The PodMonitor `traefik` (in `monitoring.yaml`) scrapes the
+  `metrics` port of k3s' Traefik. The recording rules `namespace:rise_http_requests:rate5m`,
+  `namespace:rise_http_errors:rate5m` and `namespace:rise_http_request_duration_seconds:p95`
+  are built from `traefik_service_*` (Traefik names the backend
+  `<namespace>-rise-server-service-<port>@kubernetes`). The dashboard **Rise HTTP** shows them.
+- **Blackbox probes.** The Probes `rise-production` and `rise-staging` have blackbox-exporter
+  fetch `https://bnb1-gent01.vichogent.be/` and `https://staging.bnb1-gent01.vichogent.be/`
+  every 30 s and expect a 2xx. They go through DNS and the external proxy, so they also
+  catch problems outside the cluster. A 503 maintenance page counts as down.
+
+Like `RiseDown`, all of them stay quiet while `rise-server` is scaled to 0 (planned
+maintenance). The traffic minimum keeps a single error on a quiet site from triggering an alert.
+
+Check:
+
+```bash
+kubectl -n monitoring port-forward svc/monitoring-kube-prometheus-prometheus 9090
+# http://localhost:9090/targets: podMonitor/monitoring/traefik and probe/monitoring/rise-* are UP
+# query: probe_success, namespace:rise_http_requests:rate5m
+```
 
 ## Argo CD notifications
 
@@ -388,6 +420,8 @@ All these logs share Loki's 10Gi volume and 7 days retention. Check the usage no
 | No Alertmanager pod, operator logs `failed to initialize from secret` | invalid Alertmanager config (e.g. a field this version doesn't know) | `kubectl -n monitoring logs deploy/monitoring-kube-prometheus-operator \| grep -i error` |
 | No Discord messages | secret `alertmanager-discord` missing or wrong URL | `kubectl -n monitoring get secret alertmanager-discord`, Alertmanager logs |
 | No Argo CD messages in Discord | secret `argocd-notifications-secret` missing the key, Application not subscribed, or a template error | `kubectl -n argocd logs deploy/argocd-notifications-controller \| grep -i error` |
+| `RiseUnreachable` fires but the site works in a browser | the cluster can't reach the public URL itself (DNS or hairpin through the proxy) | `kubectl -n monitoring port-forward svc/blackbox-exporter 9115`, then `http://localhost:9115/probe?module=http_2xx&target=https://bnb1-gent01.vichogent.be/&debug=true` |
+| No `traefik_*` metrics | PodMonitor `traefik` finds no `metrics` port | `kubectl -n kube-system get pod -l app.kubernetes.io/name=traefik -o jsonpath='{.items[0].spec.containers[0].ports}'` |
 | No logs in Loki | `Loki__Url` not in `rise-secrets` or pods not restarted, or Loki not running | `kubectl -n staging get secret rise-secrets -o jsonpath='{.data.Loki__Url}' \| base64 -d`, `kubectl -n monitoring get pods -l app.kubernetes.io/name=loki` |
 | No PostgreSQL data, `up{job="postgres"}` is 0 | exporter not running or port 9187 blocked on `db` | on `db`: `systemctl status prometheus-postgres-exporter`, `curl -s localhost:9187/metrics \| grep pg_up`, `ufw status \| grep 9187` |
 | `pg_up` is 0 | exporter runs but can't log in (role `prometheus` missing or peer auth not allowed in `pg_hba.conf`) | on `db`: `journalctl -u prometheus-postgres-exporter`, `sudo -u prometheus psql -h /run/postgresql -d postgres -c 'select 1'` |

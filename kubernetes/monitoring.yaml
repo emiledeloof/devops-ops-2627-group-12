@@ -175,6 +175,61 @@ spec:
                 labels: {severity: warning}
                 annotations:
                   summary: "Maintenance page in {{ $labels.namespace }} has no available pods"
+          # What visitors see: Traefik request metrics and blackbox probes of the public URLs.
+          rise-http:
+            groups:
+            - name: rise-http
+              rules:
+              # Traefik names Ingress backends `<namespace>-<service>-<port>@kubernetes`.
+              - record: namespace:rise_http_requests:rate5m
+                expr: |
+                  sum by (namespace) (label_replace(
+                    rate(traefik_service_requests_total{service=~"(production|staging)-rise-server-service-.+", protocol="http"}[5m]),
+                    "namespace", "$1", "service", "(production|staging)-.+"))
+              - record: namespace:rise_http_errors:rate5m
+                expr: |
+                  sum by (namespace) (label_replace(
+                    rate(traefik_service_requests_total{service=~"(production|staging)-rise-server-service-.+", protocol="http", code=~"5.."}[5m]),
+                    "namespace", "$1", "service", "(production|staging)-.+"))
+              - record: namespace:rise_http_request_duration_seconds:p95
+                expr: |
+                  histogram_quantile(0.95, sum by (namespace, le) (label_replace(
+                    rate(traefik_service_request_duration_seconds_bucket{service=~"(production|staging)-rise-server-service-.+", protocol="http"}[5m]),
+                    "namespace", "$1", "service", "(production|staging)-.+")))
+              # Every alert below skips planned maintenance (replicas: 0) and needs some traffic.
+              - alert: RiseHighErrorRate
+                expr: |
+                  (namespace:rise_http_errors:rate5m / namespace:rise_http_requests:rate5m > 0.05)
+                  and on (namespace) namespace:rise_http_requests:rate5m > 0.05
+                  and on (namespace) kube_deployment_spec_replicas{deployment="rise-server"} > 0
+                for: 5m
+                labels: {severity: warning}
+                annotations:
+                  summary: "Rise in {{ $labels.namespace }} answers {{ $value | humanizePercentage }} of requests with a 5xx"
+              - alert: RiseSlowResponses
+                expr: |
+                  (namespace:rise_http_request_duration_seconds:p95 > 2)
+                  and on (namespace) namespace:rise_http_requests:rate5m > 0.05
+                  and on (namespace) kube_deployment_spec_replicas{deployment="rise-server"} > 0
+                for: 10m
+                labels: {severity: warning}
+                annotations:
+                  summary: "Rise in {{ $labels.namespace }}: 95% of requests take up to {{ $value | humanizeDuration }}"
+              - alert: RiseUnreachable
+                expr: |
+                  label_replace(probe_success{job=~"blackbox-rise-.+"}, "namespace", "$1", "env", "(.+)") == 0
+                  and on (namespace) kube_deployment_spec_replicas{deployment="rise-server"} > 0
+                for: 3m
+                labels: {severity: critical}
+                annotations:
+                  summary: "{{ $labels.instance }} fails its HTTP check (via the public URL)"
+              # Without this a dead exporter would silence RiseUnreachable.
+              - alert: BlackboxProbeNotRunning
+                expr: up{job=~"blackbox-rise-.+"} == 0 or absent(up{job=~"blackbox-rise-.+"})
+                for: 10m
+                labels: {severity: warning}
+                annotations:
+                  summary: "Blackbox probe {{ $labels.job }} doesn't run, RiseUnreachable can't fire"
 
         prometheus:
           prometheusSpec:
@@ -295,6 +350,49 @@ spec:
             - monitoring.bnb1-gent01.vichogent.be
 
         extraManifests:
+        # k3s' bundled Traefik; its `metrics` container port serves Prometheus metrics.
+        - apiVersion: monitoring.coreos.com/v1
+          kind: PodMonitor
+          metadata:
+            name: traefik
+          spec:
+            namespaceSelector:
+              matchNames: [kube-system]
+            selector:
+              matchLabels:
+                app.kubernetes.io/name: traefik
+            podMetricsEndpoints:
+            - port: metrics
+              path: /metrics
+        # Probes go through DNS and the external proxy, like a visitor. Exporter: blackbox.yaml.
+        - apiVersion: monitoring.coreos.com/v1
+          kind: Probe
+          metadata:
+            name: rise-production
+          spec:
+            jobName: blackbox-rise-production
+            interval: 30s
+            module: http_2xx
+            prober:
+              url: blackbox-exporter.monitoring:9115
+            targets:
+              staticConfig:
+                static: ["https://bnb1-gent01.vichogent.be/"]
+                labels: {env: production}
+        - apiVersion: monitoring.coreos.com/v1
+          kind: Probe
+          metadata:
+            name: rise-staging
+          spec:
+            jobName: blackbox-rise-staging
+            interval: 30s
+            module: http_2xx
+            prober:
+              url: blackbox-exporter.monitoring:9115
+            targets:
+              staticConfig:
+                static: ["https://staging.bnb1-gent01.vichogent.be/"]
+                labels: {env: staging}
         - apiVersion: monitoring.coreos.com/v1alpha1
           kind: AlertmanagerConfig
           metadata:
