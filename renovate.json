@@ -1,0 +1,50 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended"],
+  "timezone": "Europe/Brussels",
+  "schedule": ["before 9am on monday"],
+  "labels": ["dependencies"],
+  "prConcurrentLimit": 5,
+  "osvVulnerabilityAlerts": true,
+  "argocd": {
+    "managerFilePatterns": ["/^kubernetes/.+\\.ya?ml$/"]
+  },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Versions in Ansible role defaults, marked with a `# renovate:` comment",
+      "managerFilePatterns": ["/^ansible/roles/[^/]+/defaults/main\\.ya?ml$/"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)( versioning=(?<versioning>\\S+))?\\n[a-z0-9_]+:\\s*\"?(?<currentValue>[^\"\\s]+)\"?"
+      ]
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Upgrades every node when the playbook runs; k3s can't skip a minor version",
+      "matchPackageNames": ["k3s-io/k3s"],
+      "separateMultipleMinor": true,
+      "separateMinorPatch": true,
+      "labels": ["dependencies", "cluster-upgrade"],
+      "prBodyNotes": ["Upgrades every k3s node on the next playbook run. Check the [k3s release notes](https://docs.k3s.io/release-notes) and that kube-prometheus-stack supports this Kubernetes version."]
+    },
+    {
+      "matchPackageNames": ["argoproj/argo-cd"],
+      "labels": ["dependencies", "cluster-upgrade"],
+      "prBodyNotes": ["Applied by the `argocd` role on the next playbook run. Read the [upgrade notes](https://argo-cd.readthedocs.io/en/stable/operator-manual/upgrading/overview/)."]
+    },
+    {
+      "description": "Major chart versions often change CRDs or values",
+      "matchDatasources": ["helm"],
+      "matchUpdateTypes": ["major"],
+      "labels": ["dependencies", "breaking"],
+      "prBodyNotes": ["Major chart version: read the chart's upgrade notes before merging, Argo CD applies it right away."]
+    },
+    {
+      "matchManagers": ["github-actions"],
+      "matchUpdateTypes": ["minor", "patch", "digest"],
+      "groupName": "GitHub Actions",
+      "automerge": true
+    }
+  ]
+}

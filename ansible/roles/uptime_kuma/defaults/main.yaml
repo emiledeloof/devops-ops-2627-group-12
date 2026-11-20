@@ -1,7 +1,9 @@
 # Pinned to a fixed version. Check Docker Hub (louislam/uptime-kuma)
 # for the current 2.x tag. latest still points to v1, so do not use it.
 # -slim = without embedded MariaDB and Chromium (we use SQLite).
-uptime_kuma_image: "louislam/uptime-kuma:2.3.0-slim"
+# renovate: datasource=docker depName=louislam/uptime-kuma
+uptime_kuma_tag: "2.3.0-slim"
+uptime_kuma_image: "louislam/uptime-kuma:{{ uptime_kuma_tag }}"
 uptime_kuma_container: uptime-kuma
 
 # Host port. Not 3001: the cluster Grafana is a LoadBalancer Service on 3001, which
