@@ -40,6 +40,14 @@ spec:
             rise/storage: data
           persistence:
             size: 10Gi
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 512Mi}
+        # Rules sidecar (loki-sc-rules), same k8s-sidecar image as Grafana's.
+        sidecar:
+          resources:
+            requests: {cpu: 5m, memory: 96Mi}
+            limits: {memory: 192Mi}
         backend:
           replicas: 0
         read:

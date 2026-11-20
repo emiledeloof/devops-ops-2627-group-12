@@ -15,6 +15,10 @@ spec:
         controller:
           type: daemonset
         alloy:
+          # Measured 60-260Mi per node, depending on how many pods it follows.
+          resources:
+            requests: {cpu: 20m, memory: 192Mi}
+            limits: {memory: 512Mi}
           mounts:
             varlog: true
           extraEnv:
