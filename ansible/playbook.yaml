@@ -98,12 +98,6 @@
   roles:
     - uptime_kuma
     
-# - name: Deploy app environment file
-#   hosts: web
-#   become: true
-#   roles:
-#     - app
-
 - name: Deploy app secrets to Kubernetes
   hosts: k3s-control
   become: true
