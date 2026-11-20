@@ -21,7 +21,7 @@ spec:
   ingressClassName: traefik
   rules:
   - host: argo.bnb1-gent01.vichogent.be
-  - http:
+    http:
       paths:
       - path: /
         pathType: Prefix
