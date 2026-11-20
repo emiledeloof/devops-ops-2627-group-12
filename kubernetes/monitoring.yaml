@@ -239,6 +239,8 @@ spec:
               rise/monitoring: "true"
             serviceMonitorSelectorNilUsesHelmValues: false
             podMonitorSelectorNilUsesHelmValues: false
+            # Else only Probes labelled release=monitoring are scraped (rise-production, rise-staging aren't).
+            probeSelectorNilUsesHelmValues: false
             # The dotdc dashboards filter on a `cluster` label.
             scrapeClasses:
             - name: cluster-label
