@@ -1,5 +1,8 @@
 k8s_manifests_dir: "{{ playbook_dir }}/../kubernetes"
 
+# Argo CD notifications post to the same Discord channel as Alertmanager.
+argocd_discord_webhook_url: "{{ alertmanager_discord_webhook_url }}"
+
 # JSON files in kubernetes/dashboards/, each loaded as a ConfigMap for the Grafana sidecar.
 k8s_grafana_dashboards:
   - { name: rise-application-logs, file: application-logs.json }

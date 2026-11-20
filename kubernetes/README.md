@@ -9,6 +9,7 @@ Cluster configuration kept in this repository.
 | `monitoring.yaml` | Argo CD Application `monitoring`: kube-prometheus-stack (Prometheus, Alertmanager, Grafana, kube-state-metrics), alert rules and the Discord receiver. See [Monitoring](#monitoring) |
 | `loki.yaml` | Argo CD Application `loki`: Loki in single-binary mode, stores the logs. See [Logs](#logs-loki) |
 | `alloy.yaml` | Argo CD Application `alloy`: Grafana Alloy on every node, sends the logs of the cluster's pods to Loki. See [Cluster logs](#cluster-logs-alloy) |
+| `argocd-notifications.yaml` | Argo CD notifications to Discord (`argocd-notifications-cm`): sync succeeded, sync failed and health degraded. See [Argo CD notifications](#argo-cd-notifications) |
 | `rise-applications.yaml` | Argo CD ApplicationSet `rise`: generates the Applications `rise-staging` and `rise-production` for the Rise app repo. See [Rise Applications](#rise-applications) |
 | `dashboards/*.json` | Grafana dashboards for the logs, loaded by Ansible as ConfigMaps (not manifests) |
 
@@ -52,6 +53,7 @@ Before applying the manifests, the role also creates what can't be in git:
 | --- | --- | --- |
 | Secret `grafana-admin` | `monitoring` | `grafana_admin_password` from `host_vars/ansible.yaml` (user `admin`) |
 | Secret `alertmanager-discord` (key `webhook-url`) | `monitoring` | vault variable `alertmanager_discord_webhook_url` |
+| Secret `argocd-notifications-secret` (key `discord-webhook-url`) | `argocd` | `argocd_discord_webhook_url` (role defaults; same webhook as Alertmanager) |
 | ConfigMaps `rise-application-logs`, `cluster-logs`, `db-server`, `node-memory` (label `grafana_dashboard: "1"`) | `monitoring` | `kubernetes/dashboards/*.json`, listed in `k8s_grafana_dashboards` (role defaults) |
 
 It's safe to re-apply; unchanged objects are left as they are. Objects **removed** from a file
@@ -256,6 +258,23 @@ and run the playbook.
 Test the whole chain by scaling staging to 0 for ~3 minutes: `RiseDown` posts to Discord, and
 posts again when it's resolved.
 
+## Argo CD notifications
+
+`argocd-notifications.yaml` configures the Argo CD notifications controller (part of the
+standard install) to post to Discord through a generic webhook. The Applications `rise-staging`
+and `rise-production` subscribe through annotations in the ApplicationSet template:
+
+| Trigger | When | Message |
+| --- | --- | --- |
+| `on-sync-succeeded` | a sync finished; once per revision, so selfHeal re-syncs stay quiet | green, with the short commit |
+| `on-sync-failed` | a sync ended in `Error` or `Failed`; once per revision | red, with Argo CD's error message |
+| `on-health-degraded` | health became `Degraded` | orange, with the health message |
+
+The URL is read from key `discord-webhook-url` of the Secret `argocd-notifications-secret`.
+By default Ansible fills it with `alertmanager_discord_webhook_url`; to use another channel, set
+`argocd_discord_webhook_url` in the vault. To subscribe another Application, add e.g.
+`notifications.argoproj.io/subscribe.on-sync-failed.discord: ""` to its annotations.
+
 ## Storage
 
 Volumes use k3s' `local-path` storage: a folder on one node under
@@ -368,6 +387,7 @@ All these logs share Loki's 10Gi volume and 7 days retention. Check the usage no
 | dotdc dashboards empty, `cluster` filter set to a value no current data has | the `cluster` label changed; old series still fill the filter | `count by (cluster) (up)` in Explore; every series should have `cluster="rise"` |
 | No Alertmanager pod, operator logs `failed to initialize from secret` | invalid Alertmanager config (e.g. a field this version doesn't know) | `kubectl -n monitoring logs deploy/monitoring-kube-prometheus-operator \| grep -i error` |
 | No Discord messages | secret `alertmanager-discord` missing or wrong URL | `kubectl -n monitoring get secret alertmanager-discord`, Alertmanager logs |
+| No Argo CD messages in Discord | secret `argocd-notifications-secret` missing the key, Application not subscribed, or a template error | `kubectl -n argocd logs deploy/argocd-notifications-controller \| grep -i error` |
 | No logs in Loki | `Loki__Url` not in `rise-secrets` or pods not restarted, or Loki not running | `kubectl -n staging get secret rise-secrets -o jsonpath='{.data.Loki__Url}' \| base64 -d`, `kubectl -n monitoring get pods -l app.kubernetes.io/name=loki` |
 | No PostgreSQL data, `up{job="postgres"}` is 0 | exporter not running or port 9187 blocked on `db` | on `db`: `systemctl status prometheus-postgres-exporter`, `curl -s localhost:9187/metrics \| grep pg_up`, `ufw status \| grep 9187` |
 | `pg_up` is 0 | exporter runs but can't log in (role `prometheus` missing or peer auth not allowed in `pg_hba.conf`) | on `db`: `journalctl -u prometheus-postgres-exporter`, `sudo -u prometheus psql -h /run/postgresql -d postgres -c 'select 1'` |

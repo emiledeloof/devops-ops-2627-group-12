@@ -80,7 +80,7 @@ EOF
 chmod +x /usr/local/bin/sync-ansible
 
 # Add the host keys of all VMs, so ansible can be run manually afterwards
-for ip in 10.11.2.112 10.11.2.113 10.11.2.114; do
+for ip in 10.11.2.112 10.11.2.113 10.11.2.114 10.11.3.70 10.11.3.71; do
   ssh-keygen -f /home/vagrant/.ssh/known_hosts -R "$ip" >/dev/null 2>&1 || true
   ssh-keyscan -H "$ip" >> /home/vagrant/.ssh/known_hosts 2>/dev/null
 done

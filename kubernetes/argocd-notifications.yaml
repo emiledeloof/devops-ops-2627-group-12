@@ -1,0 +1,67 @@
+# Webhook URL comes from argocd-notifications-secret (key discord-webhook-url), created by Ansible.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argocd-notifications-cm
+  namespace: argocd
+  labels:
+    app.kubernetes.io/name: argocd-notifications-cm
+    app.kubernetes.io/part-of: argocd
+data:
+  context: |
+    argocdUrl: https://argo.bnb1-gent01.vichogent.be
+
+  service.webhook.discord: |
+    url: $discord-webhook-url
+    headers:
+    - name: Content-Type
+      value: application/json
+
+  template.discord-sync-succeeded: |
+    webhook:
+      discord:
+        method: POST
+        body: |
+          {"embeds": [{
+            "title": {{ printf "✅ %s synced" .app.metadata.name | toJson }},
+            "url": {{ printf "%s/applications/argocd/%s" .context.argocdUrl .app.metadata.name | toJson }},
+            "color": 3066993,
+            "description": {{ printf "Revision `%s`" (.app.status.operationState.syncResult.revision | trunc 7) | toJson }}
+          }]}
+
+  template.discord-sync-failed: |
+    webhook:
+      discord:
+        method: POST
+        body: |
+          {"embeds": [{
+            "title": {{ printf "❌ %s sync failed" .app.metadata.name | toJson }},
+            "url": {{ printf "%s/applications/argocd/%s" .context.argocdUrl .app.metadata.name | toJson }},
+            "color": 15158332,
+            "description": {{ .app.status.operationState.message | trunc 1000 | toJson }}
+          }]}
+
+  template.discord-health-degraded: |
+    webhook:
+      discord:
+        method: POST
+        body: |
+          {"embeds": [{
+            "title": {{ printf "⚠️ %s is degraded" .app.metadata.name | toJson }},
+            "url": {{ printf "%s/applications/argocd/%s" .context.argocdUrl .app.metadata.name | toJson }},
+            "color": 15105570,
+            "description": {{ .app.status.health.message | default "Health status is Degraded" | trunc 1000 | toJson }}
+          }]}
+
+  # oncePer: one message per revision, so selfHeal re-syncs stay quiet.
+  trigger.on-sync-succeeded: |
+    - when: app.status.operationState != nil and app.status.operationState.phase in ['Succeeded']
+      oncePer: app.status.operationState?.syncResult?.revision
+      send: [discord-sync-succeeded]
+  trigger.on-sync-failed: |
+    - when: app.status.operationState != nil and app.status.operationState.phase in ['Error', 'Failed']
+      oncePer: app.status.operationState?.operation?.sync?.revision
+      send: [discord-sync-failed]
+  trigger.on-health-degraded: |
+    - when: app.status.health.status == 'Degraded'
+      send: [discord-health-degraded]

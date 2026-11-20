@@ -13,13 +13,18 @@
   ip: "10.11.2.113"
   box: "bento/ubuntu-25.04"
 
+- name: "k3s-node"
+  ip: "10.11.3.70"
+  box: "hogenttin/ubuntu-26.04"
+
+- name: "kubectl"
+  ip: "10.11.3.71"
+  box: "hogenttin/ubuntu-26.04"
+  memory: 8192
+
 - name: "ansible-control"
   ip: "10.11.2.114"
   box: "hogenttin/ubuntu-26.04"
   synced_folders:
     - src: "../ansible"
       dest: "/ansible-src"
-
-- name: "kubectl"
-  ip: "10.11.2.115"
-  box: "hogenttin/ubuntu-26.04"

@@ -18,7 +18,7 @@ ansible-playbook
 | `k3s` | `k3s_server`, then `k3s_agents` (tag `k3s`) | installs k3s `k3s_version` (server on dpo-54, agents dpo-53 and dpo-18 join with the server's token); only (re)installs when the installed version differs |
 | `argocd` | `k3s_server` (tags `k3s`, `argocd`) | installs Argo CD from the upstream `install.yaml` (`argocd_version`, default `stable`) and registers `argocd_repositories`; only (re)installs when the version marker differs |
 | `k8s_secret` | `k3s-control` | creates `rise-secrets` in `staging` and `production` from the app env files and restarts `rise-server` when it changed |
-| `k8s_manifests` | `k3s-control` (tag `k8s`) | creates the secrets `grafana-admin` and `alertmanager-discord` and the log dashboard ConfigMap, then applies every `kubernetes/*.yaml` (see [kubernetes/README.md](../kubernetes/README.md)) |
+| `k8s_manifests` | `k3s-control` (tag `k8s`) | creates the secrets `grafana-admin`, `alertmanager-discord` and `argocd-notifications-secret` and the log dashboard ConfigMap, then applies every `kubernetes/*.yaml` (see [kubernetes/README.md](../kubernetes/README.md)) |
 | `k3s_storage` | group `k3s_storage` (tags `k8s`, `storage`) | bind-mounts `/home/vicuser/k3s-storage` (data disk) at `/var/lib/rancher/k3s/storage` and labels the node `rise/storage=data`; labels the `k3s_monitoring` nodes `rise/monitoring=true` (Prometheus, Grafana) and removes that label elsewhere |
 | `common_setup` | all | UFW rules, and stops/masks `openipmi` (the VMs have no IPMI hardware, the failed service triggered `NodeSystemdServiceFailed`) |
 
@@ -27,6 +27,7 @@ Variables used by these roles:
 | Variable | Where | Used for |
 | --- | --- | --- |
 | `alertmanager_discord_webhook_url` | vault (`group_vars/all/vault.yaml`) | Discord webhook for alerts |
+| `argocd_discord_webhook_url` | `k8s_manifests` defaults | Discord webhook for Argo CD notifications; defaults to `alertmanager_discord_webhook_url` |
 | `grafana_admin_password` | `host_vars/ansible.yaml` | admin password of the cluster Grafana |
 | `app_loki_url` | `group_vars/k3s_server/vars.yaml` | `Loki__Url` in `rise-secrets`; empty elsewhere, which turns the app's Loki sink off |
 | `app_env_test_overrides.ASPNETCORE_ENVIRONMENT` | `group_vars/all/app.yaml` | `Staging` for the staging namespace |

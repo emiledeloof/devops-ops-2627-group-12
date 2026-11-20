@@ -35,6 +35,20 @@
   changed_when: "'unchanged' not in k8s_discord_secret.stdout"
   no_log: true
 
+- name: Create or update Argo CD notifications secret
+  ansible.builtin.shell: |
+    set -o pipefail
+    kubectl create secret generic argocd-notifications-secret -n argocd \
+      --from-literal=discord-webhook-url='{{ argocd_discord_webhook_url }}' \
+      --dry-run=client -o yaml | kubectl apply -f -
+  args:
+    executable: /bin/bash
+  environment:
+    KUBECONFIG: "{{ k8s_kubeconfig }}"
+  register: k8s_argocd_notifications_secret
+  changed_when: "'unchanged' not in k8s_argocd_notifications_secret.stdout"
+  no_log: true
+
 - name: Load the log dashboards into the cluster Grafana
   ansible.builtin.command: kubectl apply -f -
   args:
