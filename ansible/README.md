@@ -15,12 +15,37 @@ ansible-playbook
 
 | Role | Hosts | What it does |
 | --- | --- | --- |
-| `k3s` | `k3s_server`, then `k3s_agents` (tag `k3s`) | installs k3s `k3s_version` (server on dpo-54, agents dpo-53 and dpo-18 join with the server's token); only (re)installs when the installed version differs |
-| `argocd` | `k3s_server` (tags `k3s`, `argocd`) | installs Argo CD from the upstream `install.yaml` (`argocd_version`, default `stable`) and registers `argocd_repositories`; only (re)installs when the version marker differs |
-| `k8s_secret` | `k3s-control` | creates `rise-secrets` in `staging` and `production` from the app env files and restarts `rise-server` when it changed |
-| `k8s_manifests` | `k3s-control` (tag `k8s`) | creates the secrets `grafana-admin`, `alertmanager-discord` and `argocd-notifications-secret` and the log dashboard ConfigMap, then applies every `kubernetes/*.yaml` (see [kubernetes/README.md](../kubernetes/README.md)) |
+| `k3s` | `k3s_server`, then `k3s_agents` (tag `k3s`) | installs k3s `k3s_version` (server on dpo-54 `k3s-control`; agents `k3s-node-1` (dpo-53), `ansible` (dpo-18) and `web` join with the server's token); only (re)installs when the installed version differs |
+| `argocd` | `k3s_server` (tags `k3s`, `argocd`) | installs Argo CD from the upstream `install.yaml` of `argocd_version` (pinned in the role defaults) and registers `argocd_repositories`; only (re)installs when the version marker differs |
+| `app` | `k3s-control` | writes the app env files `/opt/rise/.env` (production) and `/opt/rise/.env-test` (staging) from `group_vars/all/app.yaml` and the vault |
+| `k8s_secret` | `k3s-control` | creates `rise-secrets` in `staging` and `production` from those env files and restarts `rise-server` when it changed |
+| `k8s_manifests` | `k3s-control` (tag `k8s`) | creates the secrets `grafana-admin`, `alertmanager-discord` and `argocd-notifications-secret` and the dashboard ConfigMaps, then applies every `kubernetes/*.yaml` (see [kubernetes/README.md](../kubernetes/README.md)) |
 | `k3s_storage` | group `k3s_storage` (tags `k8s`, `storage`) | bind-mounts `/home/vicuser/k3s-storage` (data disk) at `/var/lib/rancher/k3s/storage` and labels the node `rise/storage=data`; labels the `k3s_monitoring` nodes `rise/monitoring=true` (Prometheus, Grafana) and removes that label elsewhere |
 | `common_setup` | all | UFW rules, and stops/masks `openipmi` (the VMs have no IPMI hardware, the failed service triggered `NodeSystemdServiceFailed`) |
+| `node_exporter` | all (tag `monitoring`) | `prometheus-node-exporter` on `:9100`, scraped by the cluster Prometheus |
+| `postgres_exporter` | `db` (tag `monitoring`) | postgres_exporter on `:9187`, logs in as role `prometheus` over the local socket |
+| `prometheus`, `grafana`, `loki` | `ansible` (tag `monitoring`) | a monitoring stack as VM services on the build server, next to the one in the cluster: Prometheus (localhost only, scrapes node_exporter on every host), Grafana on `:3000`, Loki |
+| `uptime_kuma` | `ansible` (tag `monitoring`) | Uptime Kuma in Docker on `:3002`, published as status page by `kubernetes/uptime-kuma-ingress.yaml` |
+
+## Database and backups
+
+| Role | Hosts | What it does |
+| --- | --- | --- |
+| `db` | `db` | PostgreSQL, the databases `devops` (production) and `devops-test` (staging), and `pg_hba.conf` for `db_allowed_clients` (every `k3s_cluster` node) |
+| `postgres_backup` | `db` (tag `backup`) | nightly encrypted (`age`) dump at 02:00, kept 7 days, copied to the build server with rsync; the pipeline key `backup_trigger_pubkey` may only start a labelled pre-deploy backup (used by the Rise release pipeline) |
+| `backup_target` | `ansible` (tag `backup`) | user `pgbackup` that receives the offsite copies in `/srv/backups/postgresql`, kept 30 days |
+
+The workflow `.github/workflows/backup-test.yaml` restores the newest offsite copy every night in a
+throw-away PostgreSQL container (`scripts/restore-test.sh`), checks that it holds data and
+reports the result to an Uptime Kuma push monitor.
+
+## Pipeline
+
+`.github/workflows/ansible.yaml` runs the whole playbook on every push to `main`, on the
+self-hosted runner with label `ops` (vault password in `~/.vault_pass` on that runner).
+Renovate (`renovate.json`) opens PRs for the versions marked `# renovate:` in the role defaults
+(`k3s_version`, `argocd_version`, `uptime_kuma_tag`) and the Helm charts in `kubernetes/`; merging
+one applies it on the next run. k3s and Argo CD PRs get the label `cluster-upgrade`.
 
 Variables used by these roles:
 
@@ -36,8 +61,8 @@ Edit the vault with `ansible-vault edit group_vars/all/vault.yaml --ask-vault-pa
 
 ### Rebuilding the cluster
 
-Checklist for rebuilding the k3s cluster on fresh VMs (dpo-54 control plane, dpo-53 and dpo-18
-agents). The PostgreSQL server is not in the cluster, so the application data survives;
+Checklist for rebuilding the k3s cluster on fresh VMs (dpo-54 control plane; dpo-53, dpo-18 and
+`web` agents). The PostgreSQL server is not in the cluster, so the application data survives;
 metrics, logs and Grafana's database start empty.
 
 **Before running the playbook**
@@ -49,13 +74,10 @@ metrics, logs and Grafana's database start empty.
    `/home/vicuser/k3s-storage`.
 3. The vault contains `alertmanager_discord_webhook_url` and the existing app secrets
    (`ansible-vault edit group_vars/all/vault.yaml --ask-vault-pass`).
-4. Argo CD can read the private app repo: add an SSH deploy key of `emiledeloof/rise-dev-group-4`
-   to the vault and set it in `group_vars/k3s_server/vars.yaml`:
-   ```yaml
-   argocd_repositories:
-     - { name: rise-dev, url: "git@github.com:emiledeloof/rise-dev-group-4.git", ssh_private_key: "{{ vault_argocd_rise_ssh_key }}" }
-   ```
-5. `argocd_version` is pinned to the release you want (v3.6.1).
+4. Argo CD can read the private app repo: the vault contains `vault_argocd_rise_ssh_key`, an SSH
+   deploy key of `emiledeloof/rise-dev-group-4`. `argocd_repositories` in
+   `roles/argocd/defaults/main.yaml` registers the repo with it.
+5. `k3s_version` and `argocd_version` (role defaults) are the versions you want.
 
 **Run the playbook**
 
@@ -63,22 +85,22 @@ metrics, logs and Grafana's database start empty.
 ansible-playbook -i inventory.yaml playbook.yaml --ask-vault-pass
 ```
 
-In order it sets up: the firewall, k3s (server, then agents), Argo CD, `rise-secrets`, the
-storage mounts and node labels, and everything in `kubernetes/` (Argo CD ingress, Traefik
-settings, monitoring, Loki, the Argo CD Applications). Argo CD then deploys Rise and ARC from the
-app repo.
+In order it sets up: the firewall, k3s (server, then agents), Argo CD, the database server and
+its backups, Uptime Kuma, `rise-secrets`, the storage mounts and node labels, everything in
+`kubernetes/` (Argo CD ingress, Traefik settings, monitoring, Loki, Alloy, blackbox, the
+ApplicationSet `rise`) and the exporters. Argo CD then deploys Rise from the app repo.
 
 **After the playbook (by hand)**
 
 6. Docker Hub pull secret `regcred` in `staging` and `production`, otherwise the Rise pods stay in
-   `ImagePullBackOff` (namespaces exist once Argo CD has synced; create them first with
-   `kubectl create namespace` if needed):
+   `ImagePullBackOff` (the playbook already created both namespaces):
    ```bash
    kubectl create secret docker-registry regcred -n production --docker-server=https://index.docker.io/v1/ --docker-username=<docker hub user> --docker-password=<access token>
-   kubectl create secret docker-registry regcred -n staging --docker-server=https://index.docker.io/v1/ --docker-username=<staging docker hub user> --docker-password=<access token>
+   kubectl create secret docker-registry regcred -n staging --docker-server=https://index.docker.io/v1/ --docker-username=<docker hub user> --docker-password=<access token>
    ```
-   Use read-only access tokens. Production and staging images are on different accounts.
-7. ARC secrets in `arc-runners` (details in the app repo's `.config/arc/README.md`):
+   Use a read-only access token. Both environments pull from `emiledeloofhg/devops`.
+7. ARC: apply `.config/arc/applications.yaml` from the app repo, label a node for the runners
+   and create the secrets in `arc-runners` (details in the app repo's `.config/arc/README.md`):
    ```bash
    kubectl create secret generic arc-github-app -n arc-runners --from-literal=github_app_id=<app id> --from-literal=github_app_installation_id=<installation id> --from-file=github_app_private_key=<path to .pem>
    kubectl create secret docker-registry ghcr-pull -n arc-runners --docker-server=ghcr.io --docker-username=<github username> --docker-password=<PAT with read:packages>
@@ -93,10 +115,11 @@ app repo.
 **Check**
 
 ```bash
-kubectl get nodes -L rise/storage                          # 3 Ready, dpo-18 and dpo-54 labelled data
+kubectl get nodes -L rise/storage,rise/monitoring          # 4 Ready; dpo-18 and dpo-54 labelled data, dpo-18 monitoring
 kubectl -n argocd get applications                         # all Synced / Healthy
 kubectl get pods -A | grep -vE 'Running|Completed'         # nothing left except headers
 ```
 
-Then log in to Grafana (`http://10.11.3.71:3001`, user `admin`) and test alerting by scaling
+Then log in to Grafana (`http://10.11.3.71:3001` or `https://monitoring.bnb1-gent01.vichogent.be`,
+user `admin`) and test alerting by scaling
 staging to 0 for ~3 minutes: `RiseDown` should post to Discord.

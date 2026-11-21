@@ -5,21 +5,22 @@ Cluster configuration kept in this repository.
 | File | Contents |
 | --- | --- |
 | `argocd-ingress.yaml` | makes the Argo CD web UI reachable over **plain HTTP** through Traefik: Argo CD's `server.insecure` setting, an **Ingress** and a **Middleware** |
-| `traefik-config.yaml` | a k3s `HelmChartConfig` for the bundled Traefik: `allowEmptyServices`, needed by the Rise maintenance page, and JSON access logs |
+| `traefik-config.yaml` | a k3s `HelmChartConfig` for the bundled Traefik: `allowEmptyServices`, needed by the Rise maintenance page, JSON access logs and Prometheus metrics |
 | `monitoring.yaml` | Argo CD Application `monitoring`: kube-prometheus-stack (Prometheus, Alertmanager, Grafana, kube-state-metrics), alert rules and the Discord receiver. See [Monitoring](#monitoring) |
 | `loki.yaml` | Argo CD Application `loki`: Loki in single-binary mode, stores the logs. See [Logs](#logs-loki) |
 | `blackbox.yaml` | Argo CD Application `blackbox`: blackbox-exporter, checks the public Rise URLs over HTTP. See [User-facing alerts](#user-facing-alerts) |
 | `alloy.yaml` | Argo CD Application `alloy`: Grafana Alloy on every node, sends the logs of the cluster's pods to Loki. See [Cluster logs](#cluster-logs-alloy) |
 | `argocd-notifications.yaml` | Argo CD notifications to Discord (`argocd-notifications-cm`): sync succeeded, sync failed and health degraded. See [Argo CD notifications](#argo-cd-notifications) |
 | `rise-applications.yaml` | Argo CD ApplicationSet `rise`: generates the Applications `rise-staging` and `rise-production` for the Rise app repo. See [Rise Applications](#rise-applications) |
-| `dashboards/*.json` | Grafana dashboards for the logs, loaded by Ansible as ConfigMaps (not manifests) |
+| `uptime-kuma-ingress.yaml` | public Uptime Kuma status page on `status.bnb1-gent01.vichogent.be`; Uptime Kuma itself runs on the build server. See [Status page](#status-page-uptime-kuma) |
+| `dashboards/*.json` | Grafana dashboards, loaded by Ansible as ConfigMaps (not manifests) |
 
 They expect:
 
 - **Traefik** as ingress controller, as bundled with k3s. The `traefik.io/v1alpha1` Middleware
   CRD comes with it.
-- **Argo CD** installed in `argocd` from the standard `install.yaml`
-  (`vagrant/provisioning/kubectl.sh`), with its Service `argocd-server` that has a port named `http`.
+- **Argo CD** installed in `argocd` from the standard `install.yaml` (Ansible role `argocd`,
+  version `argocd_version`), with its Service `argocd-server` that has a port named `http`.
 
 ## HTTP only
 
@@ -76,7 +77,7 @@ Check the result:
 ```bash
 kubectl get ingress,middleware -n argocd
 kubectl -n argocd get cm argocd-cmd-params-cm -o jsonpath='{.data.server\.insecure}'   # true
-curl -sI http://<node ip>/                                                             # 200 from Argo CD, no redirect
+curl -sI -H 'Host: argo.bnb1-gent01.vichogent.be' http://<node ip>/                   # 200 from Argo CD, no redirect
 ```
 
 ## `argocd-ingress.yaml`
@@ -97,22 +98,12 @@ keys in this file and leaves other keys alone.
 | `router.entrypoints` | `web` | the router only listens on Traefik's HTTP entrypoint (port 80) |
 | `router.tls` | not set | the router serves plain HTTP |
 | `router.middlewares` | `argocd-forwarded-https@kubernetescrd` | requests pass through the Middleware below (format `<namespace>-<name>@kubernetescrd`) |
-| `host` | not set | the rule matches **every** hostname and IP address |
+| `host` | `argo.bnb1-gent01.vichogent.be` | only requests for this hostname reach Argo CD |
 | `path` / `pathType` | `/` / `Prefix` | every path goes to Argo CD (UI, API, `/auth/callback`) |
 | backend | `argocd-server`, port `http` | Traefik connects to Argo CD over HTTP inside the cluster |
 
-Because there is no `host`, this Ingress is a **catch-all**. Traefik prefers rules with a host,
-so the Rise staging and production hosts still get their own traffic; every other request goes
-to Argo CD, including requests to the bare node IPs. To serve Argo CD on its own hostname only,
-add a host to the rule (the reverse proxy then has to forward that hostname):
-
-```yaml
-spec:
-  rules:
-  - host: argocd.bnb1-gent01.vichogent.be
-    http:
-      ...
-```
+Requests for any other host, or for a bare node IP, match no router and get Traefik's
+`404 page not found`. The reverse proxy has to forward the `argo` hostname to the nodes.
 
 A wrong middleware reference makes Traefik skip the whole router, so the UI is unreachable.
 Traefik logs it: `kubectl logs -n kube-system deploy/traefik | grep -i middleware`.
@@ -138,10 +129,11 @@ k3s installs Traefik with its own Helm chart; a `HelmChartConfig` named `traefik
 | `providers.kubernetesIngress.allowEmptyServices: true` | an Ingress whose Service has no ready pods keeps its router and gets a 503, instead of being dropped (404) |
 | `providers.kubernetesCRD.allowEmptyServices: true` | the same for Traefik's own CRDs |
 | `logs.access.enabled: true`, `logs.access.format: json` | one JSON line per request on stdout; Alloy sends it to Loki (dashboard "Cluster logs") |
+| `metrics.prometheus.entryPoint: metrics` | the chart default, made explicit: scraped by the PodMonitor `traefik` (see [User-facing alerts](#user-facing-alerts)) |
 
 The Rise app repo (`.config/base/maintenance`) needs this: its errors middleware turns that 503
-into the maintenance page. Without it, requests for a Rise host with no ready pods fall through
-to the Argo CD catch-all above.
+into the maintenance page. Without it, an Ingress with no ready pods loses its router and
+visitors get Traefik's bare 404.
 
 ## Rise Applications
 
@@ -180,7 +172,8 @@ kubectl -n argocd get applications -o custom-columns='NAME:.metadata.name,OWNER:
 
 `monitoring.yaml` installs the Helm chart
 [kube-prometheus-stack](https://github.com/prometheus-community/helm-charts/tree/main/charts/kube-prometheus-stack)
-(`90.0.0`) as release `monitoring` in namespace `monitoring`.
+as release `monitoring` in namespace `monitoring`. The chart versions of every Application are in
+their `targetRevision`; Renovate opens a PR for new ones (major versions get the label `breaking`).
 
 ```
 node_exporter (k3s nodes + db, Ansible) ─┐
@@ -206,7 +199,7 @@ kube-state-metrics, CoreDNS ─────────┘        │
 | Where | URL |
 | --- | --- |
 | Private network | `http://10.11.3.71:3001` (Service type LoadBalancer on port 3001; UFW opens 3001 only on the control plane, from `10.11.0.0/16`) |
-| Later, through the reverse proxy | `monitoring.bnb1-gent01.vichogent.be` (Ingress on Traefik's `web` entrypoint is ready). When it goes live, set `grafana.ini.server.root_url` to the https URL |
+| Through the reverse proxy | `https://monitoring.bnb1-gent01.vichogent.be` (Ingress on Traefik's `web` entrypoint; `grafana.ini.server.root_url` is set to this URL) |
 
 ### Dashboards
 
@@ -314,7 +307,8 @@ Volumes use k3s' `local-path` storage: a folder on one node under
 `ansible`, dpo-54 = `k3s-control`) the Ansible role `k3s_storage` bind-mounts
 `/home/vicuser/k3s-storage` (on the 50GB data disk) at that path and labels the node
 `rise/storage=data`. Loki has `nodeSelector: rise/storage: data`, so its volume is always
-created on the data disk. dpo-53 (`k3s-node-1`) has no data disk and runs none of them.
+created on the data disk. The other nodes, dpo-53 (`k3s-node-1`) and `web`, aren't in the group
+and run none of them.
 
 Prometheus and Grafana run only on the nodes in the inventory group `k3s_monitoring` (now
 `ansible`, the build server): the role labels those nodes `rise/monitoring=true`, removes the
@@ -341,9 +335,29 @@ are:
 kubectl get pv -o custom-columns='CLAIM:.spec.claimRef.name,NODE:.spec.nodeAffinity.required.nodeSelectorTerms[0].matchExpressions[0].values[0],PATH:.spec.local.path,SIZE:.spec.capacity.storage'
 ```
 
+### Resources
+
+The build server (dpo-18, `ansible`) runs Prometheus, Grafana and Loki next to its own VM
+services and has no swap, so these pods have memory limits. Without them they could starve the
+node:
+
+| Pod | Requests | Memory limit |
+| --- | --- | --- |
+| Prometheus | 100m CPU, 512Mi | 1Gi (room for the WAL replay at startup) |
+| Grafana | 50m CPU, 384Mi | 768Mi |
+| Grafana sidecars (dashboards, data sources) | 10m CPU, 96Mi | 192Mi |
+| Loki | 50m CPU, 128Mi | 512Mi |
+| Loki rules sidecar | 5m CPU, 96Mi | 192Mi |
+| Alloy (per node) | 20m CPU, 192Mi | 512Mi |
+| blackbox-exporter | 10m CPU, 32Mi | 64Mi |
+
+The requests are close to the measured usage. Above the limit a container is `OOMKilled`,
+and `ContainerRestarted` reports it. Check the usage with `kubectl -n monitoring top pods`
+before changing them.
+
 ## Logs (Loki)
 
-`loki.yaml` installs the Helm chart `loki` (`6.24.0`) as release `loki` in namespace
+`loki.yaml` installs the Helm chart `loki` as release `loki` in namespace
 `monitoring`: one pod (single-binary mode), filesystem storage on a 10Gi volume, 7 days
 retention, no gateway, caches, canary or MinIO. It receives pushes and queries on
 `http://loki.monitoring:3100`.
@@ -368,7 +382,7 @@ no API traffic the request charts on the "Application logs" dashboard stay empty
 
 ## Cluster logs (Alloy)
 
-`alloy.yaml` installs the Helm chart `alloy` (`1.14.4`, Alloy `v1.21.3`) as release `alloy` in
+`alloy.yaml` installs the Helm chart `alloy` as release `alloy` in
 namespace `monitoring`: a DaemonSet, so one pod per node. Each pod finds the pods on its own node
 through the Kubernetes API, reads their log files under `/var/log/pods` (hostPath `/var/log`), parses
 the CRI format and pushes the lines to `http://loki.monitoring:3100`.
@@ -405,12 +419,37 @@ port 12345 of each pod: `kubectl -n monitoring port-forward ds/alloy 12345`.
 All these logs share Loki's 10Gi volume and 7 days retention. Check the usage now and then:
 `kubectl -n monitoring exec loki-0 -c loki -- df -h /var/loki`.
 
+## Status page (Uptime Kuma)
+
+Uptime Kuma runs **outside** the cluster, as a Docker container on the build server (Ansible
+role `uptime_kuma`, port `3002`, opened in UFW to `10.11.0.0/16` and the VPN gateway). Its
+monitors and the status page `rise` are set up in its own UI, not in git. The nightly restore
+test in this repo (`.github/workflows/backup-test.yaml`) reports to one of its push monitors.
+
+`uptime-kuma-ingress.yaml` publishes only the status page:
+
+| Object | What |
+| --- | --- |
+| Service `uptime-kuma-status` + EndpointSlice | a selector-less Service pointing at `10.11.2.114:3002` (the build server) |
+| Ingress `uptime-kuma-status` | host `status.bnb1-gent01.vichogent.be`, only the paths the status page needs: `/status/rise`, `/api/status-page`, `/assets`, `/upload`, `/icon.svg` |
+| Ingress `uptime-kuma-status-root` + Middleware `status-root-redirect` | `/` redirects to `/status/rise` (priority 30) |
+| Ingress `uptime-kuma-status-blocked` + Middleware `status-deny` | every other path on the host (dashboard, login, API) gets a 403 (priority 20). The allow list only holds `192.0.2.1`, a documentation address no visitor has; its Service has no backend and is never reached |
+
+Check:
+
+```bash
+curl -sI https://status.bnb1-gent01.vichogent.be/              # 302 to /status/rise
+curl -sI https://status.bnb1-gent01.vichogent.be/dashboard     # 403
+```
+
+If the build server's IP changes, update the EndpointSlice.
+
 ## Troubleshooting
 
 | Symptom | Cause | Check |
 | --- | --- | --- |
 | Redirect loop (`ERR_TOO_MANY_REDIRECTS`) | argocd-server still redirects to HTTPS: `server.insecure` missing or argocd-server not restarted | `kubectl -n argocd get cm argocd-cmd-params-cm -o yaml`, then restart |
-| 404 page not found from Traefik | no router matches: Ingress not applied, or the proxy connects on 443 instead of 80 | `kubectl get ingress -n argocd`, `curl -sI http://<node ip>/` |
+| 404 page not found from Traefik | no router matches: Ingress not applied, wrong hostname, or the proxy connects on 443 instead of 80 | `kubectl get ingress -A`, `curl -sI -H 'Host: argo.bnb1-gent01.vichogent.be' http://<node ip>/` |
 | UI unreachable, Traefik logs "middleware does not exist" | wrong middleware reference or Middleware not applied | `kubectl get middleware -n argocd` |
 | Login works but redirects go to `http://` | `X-Forwarded-Proto` doesn't reach Argo CD | `kubectl get middleware forwarded-https -n argocd` |
 | 502 Bad Gateway / 503 Service Unavailable | `argocd-server` isn't running | `kubectl get pods -n argocd` |
@@ -428,4 +467,5 @@ All these logs share Loki's 10Gi volume and 7 days retention. Check the usage no
 | `pg_up` is 0 | exporter runs but can't log in (role `prometheus` missing or peer auth not allowed in `pg_hba.conf`) | on `db`: `journalctl -u prometheus-postgres-exporter`, `sudo -u prometheus psql -h /run/postgresql -d postgres -c 'select 1'` |
 | No logs from a namespace in Loki | Alloy pod not running on that node, or the namespace is `staging`/`production` (skipped on purpose) | `kubectl -n monitoring get pods -l app.kubernetes.io/name=alloy -o wide`, `kubectl -n monitoring logs ds/alloy -c alloy \| grep -i error` |
 | Loki rejects pushes (`429`, `rate limit`) | more log volume than Loki's default ingestion limits | Alloy logs; raise `loki.limits_config.ingestion_rate_mb` in `loki.yaml` |
+| Status page gives 502 / 504 | Uptime Kuma container down, or port 3002 blocked on the build server | on `ansible`: `docker ps --filter name=uptime-kuma`, `ufw status \| grep 3002` |
 | Grafana pod stuck in `Init:` | an init container doesn't finish (e.g. a dashboard download) | `kubectl -n monitoring get pod <pod> -o jsonpath='{.status.initContainerStatuses}'` |

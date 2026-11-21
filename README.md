@@ -13,6 +13,9 @@ This repository contains the lab assignments for the course DevOps starting acad
 
 This repository is structured as follows:
 
-- [Ansible](ansible/): contains the code for ansible
-- [Kubernetes](kubernetes/): cluster configuration applied by Ansible: Argo CD ingress, Traefik settings, monitoring (Prometheus, Grafana, Alertmanager → Discord) and logging (Loki) ([README](kubernetes/README.md))
+- [Ansible](ansible/): playbook and roles for every VM: firewall, k3s, Argo CD, the database server and its backups, app secrets ([README](ansible/README.md))
+- [Kubernetes](kubernetes/): cluster configuration applied by Ansible: Argo CD ingress and notifications, Traefik settings, the ApplicationSet for Rise, monitoring (Prometheus, Grafana, Alertmanager → Discord, blackbox), logging (Loki, Alloy) and the status page ([README](kubernetes/README.md))
+- [Scripts](scripts/): `restore-test.sh`, the nightly backup restore test
+- [Workflows](.github/workflows/): `ansible.yaml` runs the playbook on every push to `main`, `backup-test.yaml` runs the restore test every night
 - [Vagrant](vagrant/): Contains the files required for the Vagrant local environment
+- `renovate.json`: Renovate opens PRs for new versions of k3s, Argo CD, Uptime Kuma, the Helm charts and the GitHub Actions
