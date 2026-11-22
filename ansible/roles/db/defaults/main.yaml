@@ -4,6 +4,11 @@ db_postgresql_listen_addresses: "{{ ansible_host }}"
 db_postgresql_port: 5432
 db_postgresql_version: 17 # fallback only, detected automatically from /etc/postgresql in tasks
 
+# PostgreSQL default is 100 (3 reserved for superusers). Budget, with app_db_max_pool_size (group_vars/all/app.yaml):
+# prod 3 pods + 1 during a rollout, staging the same, the web VM and the rise-migrate Job = ~10 app processes
+# x 15 = 150, plus postgres_exporter, backups and psql sessions. Each idle connection costs a few MB of RAM.
+db_postgresql_max_connections: 200
+
 db_postgresql_packages:
   - postgresql
   - postgresql-contrib
