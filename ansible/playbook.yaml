@@ -133,14 +133,14 @@
   roles:
     - postgres_exporter
 
-- name: Setup monitoring on build server
-  hosts: ansible
-  become: true
-  tags: monitoring
-  roles:
-    - prometheus
-    - grafana
-    - loki
+# - name: Setup monitoring on build server
+#   hosts: ansible
+#   become: true
+#   tags: monitoring
+#   roles:
+#     - prometheus
+#     - grafana
+#     - loki
 
 - name: Setup offsite backup target on build server
   hosts: ansible
