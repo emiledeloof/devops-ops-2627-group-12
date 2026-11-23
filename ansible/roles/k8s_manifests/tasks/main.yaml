@@ -21,6 +21,21 @@
   changed_when: "'unchanged' not in k8s_grafana_secret.stdout"
   no_log: true
 
+- name: Create or update Grafana GitHub OAuth secret
+  ansible.builtin.shell: |
+    set -o pipefail
+    kubectl create secret generic grafana-github -n monitoring \
+      --from-literal=GF_AUTH_GITHUB_CLIENT_ID='{{ k8s_grafana_github_client_id }}' \
+      --from-literal=GF_AUTH_GITHUB_CLIENT_SECRET='{{ k8s_grafana_github_client_secret }}' \
+      --dry-run=client -o yaml | kubectl apply -f -
+  args:
+    executable: /bin/bash
+  environment:
+    KUBECONFIG: "{{ k8s_kubeconfig }}"
+  register: k8s_grafana_github_secret
+  changed_when: "'unchanged' not in k8s_grafana_github_secret.stdout"
+  no_log: true
+
 - name: Create or update Alertmanager Discord webhook secret
   ansible.builtin.shell: |
     set -o pipefail
