@@ -32,10 +32,13 @@
     signed_by: /etc/apt/keyrings/docker.asc
     state: present
   become: true
+  register: docker_apt_repo
 
+# apt with only update_cache always reports changed, so only refresh when the repo changed.
 - name: Update apt cache after adding Docker repository
   ansible.builtin.apt:
     update_cache: yes
+  when: docker_apt_repo.changed
 
 - name: Install Docker
   ansible.builtin.package:

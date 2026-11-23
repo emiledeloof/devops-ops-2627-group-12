@@ -17,12 +17,16 @@ metadata:
   labels:
     kubernetes.io/service-name: uptime-kuma-status
 addressType: IPv4
+# protocol and conditions are what the API server defaults them to. Both lists are atomic,
+# so without them `kubectl apply` resends the whole list and reports "configured" every run.
 ports:
 - name: http
   port: 3002
+  protocol: TCP
 endpoints:
 - addresses:
   - "10.11.2.114"
+  conditions: {}
 ---
 # Only the public status page; the dashboard and its login stay unreachable.
 apiVersion: networking.k8s.io/v1

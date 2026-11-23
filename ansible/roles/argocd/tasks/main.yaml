@@ -48,10 +48,12 @@
         namespace: argocd
         labels:
           argocd.argoproj.io/secret-type: repository
-      stringData:
-        type: git
-        url: "{{ item.url }}"
-        sshPrivateKey: "{{ item.ssh_private_key }}"
+      # `data`, not `stringData`: the API server never stores stringData, so `kubectl apply`
+      # would send it again and report "configured" on every run.
+      data:
+        type: "{{ 'git' | b64encode }}"
+        url: "{{ item.url | b64encode }}"
+        sshPrivateKey: "{{ item.ssh_private_key | b64encode }}"
   environment:
     KUBECONFIG: "{{ argocd_kubeconfig }}"
   loop: "{{ argocd_repositories }}"
