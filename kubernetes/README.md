@@ -54,6 +54,7 @@ Before applying the manifests, the role also creates what can't be in git:
 | Object | Namespace | From |
 | --- | --- | --- |
 | Secret `grafana-admin` | `monitoring` | `grafana_admin_password` from `host_vars/ansible.yaml` (user `admin`) |
+| Secret `grafana-github` (keys `GF_AUTH_GITHUB_CLIENT_ID`, `GF_AUTH_GITHUB_CLIENT_SECRET`) | `monitoring` | vault variables `vault_grafana_github_client_id` and `vault_grafana_github_client_secret` (GitHub OAuth App) |
 | Secret `alertmanager-discord` (key `webhook-url`) | `monitoring` | vault variable `alertmanager_discord_webhook_url` |
 | Secret `argocd-notifications-secret` (key `discord-webhook-url`) | `argocd` | `argocd_discord_webhook_url` (role defaults; same webhook as Alertmanager) |
 | ConfigMaps `rise-application-logs`, `cluster-logs`, `db-server`, `node-memory`, `rise-http` (label `grafana_dashboard: "1"`) | `monitoring` | `kubernetes/dashboards/*.json`, listed in `k8s_grafana_dashboards` (role defaults) |

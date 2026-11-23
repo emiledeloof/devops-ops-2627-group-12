@@ -296,6 +296,8 @@ spec:
             existingSecret: grafana-admin
             userKey: admin-user
             passwordKey: admin-password
+          # GF_AUTH_GITHUB_CLIENT_ID/SECRET, created by Ansible.
+          envFromSecret: grafana-github
           persistence:
             enabled: true
             size: 1Gi
@@ -325,6 +327,13 @@ spec:
               preinstall_auto_update: false
             server:
               root_url: https://monitoring.bnb1-gent01.vichogent.be
+            # Only the team gets in (strict: no role means no login); the admin form stays as fallback.
+            auth.github:
+              enabled: true
+              allow_sign_up: true
+              scopes: user:email,read:org
+              role_attribute_path: "contains(['emiledeloof', 'gussderuss', 'RubenOngena148', 'SimonHogent'], login) && 'Admin' || ''"
+              role_attribute_strict: true
           # https://github.com/dotdc/grafana-dashboards-kubernetes
           dashboardProviders:
             dashboardproviders.yaml:
