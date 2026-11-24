@@ -221,7 +221,7 @@ Alert rules are evaluated by Prometheus and sent by Alertmanager to Discord.
 
 Besides the chart's default rules (pods crash-looping or not ready, deployments short of
 replicas, nodes not ready, kubelet/API server down, targets down, PVCs filling up,
-`NodeSystemdServiceFailed`, …), `monitoring.yaml` adds:
+`NodeSystemdServiceFailed`, …; `KubeMemoryOvercommit` is off, see the Node memory dashboard instead), `monitoring.yaml` adds:
 
 | Alert | Fires when | Severity |
 | --- | --- | --- |
@@ -231,7 +231,7 @@ replicas, nodes not ready, kubelet/API server down, targets down, PVCs filling u
 | `ContainerRestarted` | a container restarted in the last 5 min; the message gives the reason (`OOMKilled`, `Error`, …). Deleted or rolled-out pods don't count | warning |
 | `PodEvicted` | a pod was evicted (e.g. node memory or disk pressure); fires until the evicted pod object is cleaned up | warning |
 | `NodeExporterDown` | a node_exporter is unreachable for 5 min | critical |
-| `NodeDiskAlmostFull` / `NodeDiskFull` | < 10% free for 10 min / < 5% free for 5 min | warning / critical |
+| `NodeDiskFull` | < 5% free (above 95% used) for 5 min | critical |
 | `NodeMemoryLow` | < 10% memory available for 10 min | warning |
 | `NodeCPUHigh` | CPU > 90% for 15 min | warning |
 | `PostgresExporterDown` | postgres_exporter unreachable for 5 min | critical |

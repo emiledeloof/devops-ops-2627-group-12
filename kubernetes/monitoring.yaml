@@ -65,6 +65,9 @@ spec:
             kubeApiserverBurnrate: false
             kubeApiserverHistogram: false
             kubeApiserverSlos: false
+          # Checks that all memory requests still fit if the largest node fails; most pods are pinned to one node.
+          disabled:
+            KubeMemoryOvercommit: true
 
         additionalPrometheusRulesMap:
           pods:
@@ -95,12 +98,6 @@ spec:
                 labels: {severity: critical}
                 annotations:
                   summary: "node_exporter on {{ $labels.node }} is unreachable"
-              - alert: NodeDiskAlmostFull
-                expr: node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs"} / node_filesystem_size_bytes < 0.10
-                for: 10m
-                labels: {severity: warning}
-                annotations:
-                  summary: "{{ $labels.mountpoint }} on {{ $labels.node }} has {{ $value | humanizePercentage }} free"
               - alert: NodeDiskFull
                 expr: node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs"} / node_filesystem_size_bytes < 0.05
                 for: 5m

@@ -921,7 +921,7 @@
         "x": 0,
         "y": 14
       },
-      "description": "Per mount point. Alerts NodeDiskAlmostFull (<10% free) and NodeDiskFull (<5% free)",
+      "description": "Per mount point. Alert NodeDiskFull (<5% free)",
       "fieldConfig": {
         "defaults": {
           "unit": "percentunit",
