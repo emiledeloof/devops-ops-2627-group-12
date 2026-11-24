@@ -15,12 +15,13 @@ ansible-playbook
 
 | Role | Hosts | What it does |
 | --- | --- | --- |
-| `k3s` | `k3s_server`, then `k3s_agents` (tag `k3s`) | installs k3s `k3s_version` (server on dpo-54 `k3s-control`; agents `k3s-node-1` (dpo-53), `ansible` (dpo-18) and `web` join with the server's token); only (re)installs when the installed version differs |
+| `k3s` | `k3s_server`, then `k3s_agents` (tag `k3s`) | installs k3s `k3s_version` (server on dpo-54 `k3s-control`; agents `k3s-node-1` (dpo-53), `ansible` (dpo-18) and `web` join with the server's token); only (re)installs when the installed version differs; reserves memory for the system on every node (`k3s_system_reserved_memory`, `k3s_kube_reserved_memory`) and evicts pods below `k3s_eviction_hard_memory` available, through `/etc/rancher/k3s/config.yaml.d/50-memory.yaml` |
 | `argocd` | `k3s_server` (tags `k3s`, `argocd`) | installs Argo CD from the upstream `install.yaml` of `argocd_version` (pinned in the role defaults) and registers `argocd_repositories`; only (re)installs when the version marker differs |
 | `app` | `k3s-control` | writes the app env files `/opt/rise/.env` (production) and `/opt/rise/.env-test` (staging) from `group_vars/all/app.yaml` and the vault |
 | `k8s_secret` | `k3s-control` | creates `rise-secrets` in `staging` and `production` from those env files and restarts `rise-server` when it changed |
 | `k8s_manifests` | `k3s-control` (tag `k8s`) | creates the secrets `grafana-admin`, `alertmanager-discord` and `argocd-notifications-secret` and the dashboard ConfigMaps, then applies every `kubernetes/*.yaml` (see [kubernetes/README.md](../kubernetes/README.md)) |
 | `k3s_storage` | group `k3s_storage` (tags `k8s`, `storage`) | bind-mounts `/home/vicuser/k3s-storage` (data disk) at `/var/lib/rancher/k3s/storage` and labels the node `rise/storage=data`; labels the `k3s_monitoring` nodes `rise/monitoring=true` (Prometheus, Grafana) and removes that label elsewhere |
+| `swap` | `ansible` | a 2 GiB swap file `/swapfile` with `vm.swappiness=10`, so the build server slows down instead of freezing when memory runs out |
 | `common_setup` | all | UFW rules, and stops/masks `openipmi` (the VMs have no IPMI hardware, the failed service triggered `NodeSystemdServiceFailed`) |
 | `node_exporter` | all (tag `monitoring`) | `prometheus-node-exporter` on `:9100`, scraped by the cluster Prometheus |
 | `postgres_exporter` | `db` (tag `monitoring`) | postgres_exporter on `:9187`, logs in as role `prometheus` over the local socket |

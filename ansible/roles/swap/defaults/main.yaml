@@ -1,0 +1,4 @@
+swap_file: /swapfile
+swap_size_mb: 2048
+# Low: only swap out memory that is really idle.
+swap_swappiness: 10

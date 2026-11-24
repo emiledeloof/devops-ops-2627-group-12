@@ -1,0 +1,43 @@
+- name: Check for the swap file
+  ansible.builtin.stat:
+    path: "{{ swap_file }}"
+  register: swap_file_stat
+
+- name: Create the swap file
+  ansible.builtin.command: dd if=/dev/zero of={{ swap_file }} bs=1M count={{ swap_size_mb }}
+  when: not swap_file_stat.stat.exists
+  register: swap_created
+
+- name: Restrict the swap file permissions
+  ansible.builtin.file:
+    path: "{{ swap_file }}"
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Format the swap file
+  ansible.builtin.command: mkswap {{ swap_file }}
+  when: swap_created is changed
+
+- name: Read the active swap devices
+  ansible.builtin.command: swapon --show=NAME --noheadings
+  register: swap_active
+  changed_when: false
+
+- name: Enable the swap file
+  ansible.builtin.command: swapon {{ swap_file }}
+  when: swap_file not in swap_active.stdout_lines
+
+- name: Enable the swap file at boot
+  ansible.posix.mount:
+    path: none
+    src: "{{ swap_file }}"
+    fstype: swap
+    opts: sw
+    state: present
+
+- name: Set swappiness
+  ansible.posix.sysctl:
+    name: vm.swappiness
+    value: "{{ swap_swappiness }}"
+    sysctl_file: /etc/sysctl.d/60-swap.conf

@@ -1,0 +1,5 @@
+# Managed by Ansible (role k3s).
+kubelet-arg+:
+  - "system-reserved=memory={{ k3s_system_reserved_memory }}"
+  - "kube-reserved=memory={{ k3s_kube_reserved_memory }}"
+  - "eviction-hard=memory.available<{{ k3s_eviction_hard_memory }}"

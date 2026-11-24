@@ -14,6 +14,27 @@
   ansible.builtin.set_fact:
     k3s_installed_version: "{{ k3s_version_output.stdout | default('') | regex_search('v[0-9][^ ]*') | default('', true) }}"
 
+# Before the install, so a new node starts with it.
+- name: Create the k3s config directory
+  ansible.builtin.file:
+    path: /etc/rancher/k3s/config.yaml.d
+    state: directory
+    mode: "0755"
+
+- name: Set the kubelet memory reservations
+  ansible.builtin.template:
+    src: memory.yaml.j2
+    dest: /etc/rancher/k3s/config.yaml.d/50-memory.yaml
+    mode: "0644"
+  register: k3s_memory_config
+
+# Containers keep running; the Ready/API waits below run after it.
+- name: Restart k3s for the new kubelet settings
+  ansible.builtin.systemd_service:
+    name: "{{ 'k3s' if inventory_hostname in groups['k3s_server'] else 'k3s-agent' }}"
+    state: restarted
+  when: k3s_memory_config is changed and k3s_installed_version | length > 0
+
 - name: Install the k3s server
   ansible.builtin.include_tasks: server.yaml
   when: inventory_hostname in groups['k3s_server']
