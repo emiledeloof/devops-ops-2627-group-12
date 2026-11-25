@@ -15,8 +15,9 @@ app_env:
   Stripe__WebhookSecret: "{{ vault_stripe_webhook_secret }}"
   Stripe__SuccessUrl: "{{ app_base_url }}/booking/confirmation?session_id={CHECKOUT_SESSION_ID}"
   Stripe__CancelUrl: "{{ app_base_url }}/payment/cancel"
-  SMTP_HOST: "{{ vault_smtp_host }}"
-  SMTP_PASSWORD: "{{ vault_smtp_password }}"
+  Email__SmtpHost: "{{ vault_smtp_host }}"
+  Email__Password: "{{ vault_smtp_password }}"
+  Email__Username: "resend"
   Database__Admin__Email: "{{ vault_admin_email }}"
   Database__Admin__Password: "{{ vault_admin_password }}"
   # Only set for the cluster (group_vars/k3s_server); empty disables the sink.
