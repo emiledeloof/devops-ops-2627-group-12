@@ -7,7 +7,8 @@ uptime_kuma_image: "louislam/uptime-kuma:{{ uptime_kuma_tag }}"
 uptime_kuma_container: uptime-kuma
 
 # Host port. Not 3001: the cluster Grafana is a LoadBalancer Service on 3001, which
-# k3s ServiceLB publishes on every node, including the build server.
+# k3s ServiceLB publishes on every node, including the build server. 3000 is the
+# Ansible-installed Grafana.
 uptime_kuma_port: 3002
 
 uptime_kuma_volume: uptime-kuma-data

@@ -21,11 +21,14 @@
           - { port: 22, proto: tcp, comment: ssh }
           # Same clients as pg_hba.conf (role db): the k3s nodes and the prod VM.
           - { port: 5432, proto: tcp, from: "{{ db_allowed_clients }}", comment: postgresql }
+          # Build server Prometheus and the cluster Prometheus (leaves through its node's IP).
+          - { port: 9100, proto: tcp, from: "{{ ([monitoring_ip] + k3s_node_ips) | unique }}", comment: node_exporter }
           # Prometheus in the cluster, leaving through its node's IP.
-          - { port: 9100, proto: tcp, from: "{{ k3s_node_ips }}", comment: node_exporter }
           - { port: 9187, proto: tcp, from: "{{ k3s_node_ips }}", comment: postgres_exporter }
 
-# The k3s ports of this host come from the play "Setup UFW on Kubernetes nodes".
+# Grafana stays public (it has a login). Prometheus (9090) has no authentication and is
+# only used by Grafana on this host over localhost, so it is no longer opened. The k3s
+# ports of this host come from the play "Setup UFW on Kubernetes nodes".
 - name: Setup UFW on build server
   hosts: ansible
   become: true
@@ -34,6 +37,7 @@
       vars:
         ufw_rules:
           - { port: 22, proto: tcp, comment: ssh }
+          - { port: 3000, proto: tcp, comment: grafana }
           # Uptime Kuma. Not 3001: the cluster Grafana (LoadBalancer) uses it.
           - { port: 3002, proto: tcp, from: "{{ k3s_api_clients }}", comment: uptime-kuma }
           # Also in the Kubernetes play; listed here too, so the cleanup below keeps them.
@@ -135,6 +139,15 @@
   tags: monitoring
   roles:
     - postgres_exporter
+
+# - name: Setup monitoring on build server
+#   hosts: ansible
+#   become: true
+#   tags: monitoring
+#   roles:
+#     - prometheus
+#     - grafana
+#     - loki
 
 - name: Setup offsite backup target on build server
   hosts: ansible

@@ -25,6 +25,7 @@ ansible-playbook
 | `common_setup` | all | UFW rules, and stops/masks `openipmi` (the VMs have no IPMI hardware, the failed service triggered `NodeSystemdServiceFailed`) |
 | `node_exporter` | all (tag `monitoring`) | `prometheus-node-exporter` on `:9100`, scraped by the cluster Prometheus |
 | `postgres_exporter` | `db` (tag `monitoring`) | postgres_exporter on `:9187`, logs in as role `prometheus` over the local socket |
+| `prometheus`, `grafana`, `loki` | `ansible` (tag `monitoring`) | a monitoring stack as VM services on the build server, next to the one in the cluster: Prometheus (localhost only, scrapes node_exporter on every host), Grafana on `:3000`, Loki |
 | `uptime_kuma` | `ansible` (tag `monitoring`) | Uptime Kuma in Docker on `:3002`, published as status page by `kubernetes/uptime-kuma-ingress.yaml` |
 
 ## Database and backups

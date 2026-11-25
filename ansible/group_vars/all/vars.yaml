@@ -8,6 +8,9 @@ backup_trigger_pubkey: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIHkoYtax5ZRrwQ9G3QCr
 # Every k3s node (control plane and workers). Pods leave the cluster with their node's IP.
 k3s_node_ips: "{{ groups['k3s_cluster'] | map('extract', hostvars, 'ansible_host') | list }}"
 
+# Prometheus runs on the build server and scrapes node_exporter (9100) on every host.
+monitoring_ip: "{{ hostvars['ansible'].ansible_host }}"
+
 # Clients allowed to reach PostgreSQL on `db`: in pg_hba.conf (role db) and in the DB
 # server's firewall. The Kubernetes nodes (Rise pods) and the prod VM `web`, which runs the
 # Docker deployment of Rise until production has moved to Kubernetes.
