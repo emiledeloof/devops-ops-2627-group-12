@@ -9,7 +9,7 @@ app_db_max_pool_size: 15
 app_env:
   ASPNETCORE_ENVIRONMENT: Production
   ConnectionStrings__DatabaseConnection: "Host={{ hostvars['db'].ansible_host }};Port=5432;Database={{ db_name }};Username={{ db_user }};Password={{ vault_db_password }};Maximum Pool Size={{ app_db_max_pool_size }}"
-  Database__MigrateOnStartup: "true"
+  Database__MigrateOnStartup: "false"
   Database__Seed: "true"
   Stripe__SecretKey: "{{ vault_stripe_secret_key }}"
   Stripe__WebhookSecret: "{{ vault_stripe_webhook_secret }}"
