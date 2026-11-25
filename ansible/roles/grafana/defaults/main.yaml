@@ -1,2 +1,0 @@
-# Fallback only. The real password comes from vault_grafana_admin_password (host_vars/ansible.yaml).
-grafana_admin_password: admin

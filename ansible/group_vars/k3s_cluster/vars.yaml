@@ -30,7 +30,7 @@ k3s_node_ufw_rules:
   - { from: ["{{ k3s_pod_cidr }}"], comment: "k3s pods" }
   - { from: ["{{ k3s_service_cidr }}"], comment: "k3s services" }
   # Prometheus in the cluster reaches other nodes from their node IP.
-  - { port: 9100, proto: tcp, from: "{{ ([monitoring_ip] + k3s_node_ips) | unique }}", comment: "node_exporter" }
+  - { port: 9100, proto: tcp, from: "{{ k3s_node_ips }}", comment: "node_exporter" }
 
 # Extra rules for the control plane (group k3s_server).
 # Not opened because they aren't used in this cluster:
