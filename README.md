@@ -7,7 +7,7 @@
 - Simon Barth - simon.barth@student.hogent.be - SimonHogent
 
 ## Repository
-- Repository URL: <https://github.com/HOGENT-RISE/devops-ops-2627-group-12.git>
+- Repository URL: <https://github.com/emiledeloof/devops-ops-2627-group-12.git>
 
 This repository contains the lab assignments for the course DevOps starting academic year 2026-2027. The course is part of the [Bachelor Applied Computer Science programme](https://www.hogent.be/opleidingen/bachelors/toegepaste-informatica/) at [HOGENT](https://www.hogent.be/).
 
