@@ -9,3 +9,27 @@
     name: prometheus-node-exporter
     state: started
     enabled: true
+
+- name: Check for the smartmon collector
+  ansible.builtin.stat:
+    path: /usr/lib/systemd/system/prometheus-node-exporter-smartmon.timer
+  register: node_exporter_smartmon
+
+# The VMs have virtual disks without SMART data, so the collector always fails (alert NodeSystemdServiceFailed).
+- name: Stop, disable and mask the smartmon collector
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    state: stopped
+    enabled: false
+    masked: true
+  loop:
+    - prometheus-node-exporter-smartmon.timer
+    - prometheus-node-exporter-smartmon.service
+  when: node_exporter_smartmon.stat.exists
+
+- name: Clear the failed state of the smartmon collector
+  ansible.builtin.command: systemctl reset-failed prometheus-node-exporter-smartmon.service
+  register: node_exporter_smartmon_reset
+  changed_when: false
+  failed_when: false
+  when: node_exporter_smartmon.stat.exists

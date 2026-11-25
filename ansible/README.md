@@ -23,7 +23,7 @@ ansible-playbook
 | `k3s_storage` | group `k3s_storage` (tags `k8s`, `storage`) | bind-mounts `/home/vicuser/k3s-storage` (data disk) at `/var/lib/rancher/k3s/storage` and labels the node `rise/storage=data`; labels the `k3s_monitoring` nodes `rise/monitoring=true` (Prometheus, Grafana) and removes that label elsewhere |
 | `swap` | `ansible` | a 2 GiB swap file `/swapfile` with `vm.swappiness=10`, so the build server slows down instead of freezing when memory runs out |
 | `common_setup` | all | UFW rules, and stops/masks `openipmi` (the VMs have no IPMI hardware, the failed service triggered `NodeSystemdServiceFailed`) |
-| `node_exporter` | all (tag `monitoring`) | `prometheus-node-exporter` on `:9100`, scraped by the cluster Prometheus |
+| `node_exporter` | all (tag `monitoring`) | `prometheus-node-exporter` on `:9100`, scraped by the cluster Prometheus; masks the smartmon collector (no SMART data on the VMs, it failed every run) |
 | `postgres_exporter` | `db` (tag `monitoring`) | postgres_exporter on `:9187`, logs in as role `prometheus` over the local socket |
 | `prometheus`, `grafana`, `loki` | `ansible` (tag `monitoring`) | a monitoring stack as VM services on the build server, next to the one in the cluster: Prometheus (localhost only, scrapes node_exporter on every host), Grafana on `:3000`, Loki |
 | `uptime_kuma` | `ansible` (tag `monitoring`) | Uptime Kuma in Docker on `:3002`, published as status page by `kubernetes/uptime-kuma-ingress.yaml` |
