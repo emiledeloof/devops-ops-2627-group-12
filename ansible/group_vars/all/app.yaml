@@ -29,5 +29,6 @@ app_env_test_overrides:
   # Becomes the Loki label env, so staging logs can be told apart from production.
   ASPNETCORE_ENVIRONMENT: Staging
   ConnectionStrings__DatabaseConnection: "Host={{ hostvars['db'].ansible_host }};Port=5432;Database={{ db_name }}-test;Username={{ db_user }};Password={{ vault_db_password }};Maximum Pool Size={{ app_db_max_pool_size }}"
+  Stripe__WebhookSecret: "{{ vault_stripe_webhook_secret_test }}"
   Stripe__SuccessUrl: "{{ app_base_url_test }}/booking/confirmation?session_id={CHECKOUT_SESSION_ID}"
   Stripe__CancelUrl: "{{ app_base_url_test }}/payment/cancel"
