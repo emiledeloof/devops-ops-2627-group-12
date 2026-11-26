@@ -157,13 +157,6 @@
 #     - grafana
 #     - loki
 
-- name: Remove the native monitoring stack from the build server
-  hosts: ansible
-  become: true
-  tags: monitoring
-  roles:
-    - legacy_monitoring_cleanup
-
 - name: Setup offsite backup target on build server
   hosts: ansible
   become: true

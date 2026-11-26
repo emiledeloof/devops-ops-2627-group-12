@@ -26,7 +26,6 @@ ansible-playbook
 | `node_exporter` | `db` (tag `monitoring`) | `prometheus-node-exporter` on `:9100`, scraped by the cluster Prometheus; masks the smartmon collector (no SMART data on the VMs, it failed every run). On `k3s_cluster` it runs with `node_exporter_state: absent`: stops and purges the package and its collectors, because the chart's node-exporter DaemonSet runs there and binds the same port |
 | `postgres_exporter` | `db` (tag `monitoring`) | postgres_exporter on `:9187`, logs in as role `prometheus` over the local socket |
 | `prometheus`, `grafana`, `loki` | not run (legacy, play commented out) | a monitoring stack as VM services on the build server: Prometheus (localhost only, scrapes node_exporter on every host), Grafana on `:3000`, Loki. Replaced by the cluster stack; kept for reference |
-| `legacy_monitoring_cleanup` | `ansible` (tag `monitoring`) | removes the old native monitoring stack (Prometheus, Grafana, Loki): stops and purges the packages, unmounts and deletes the Loki data image, removes their config, data, users, the Loki journal namespace and the Grafana apt repository, and closes UFW ports 3000 and 3100. Monitoring runs only in the cluster now |
 | `uptime_kuma` | `ansible` (tag `monitoring`) | Uptime Kuma in Docker on `:3002`, published as status page by `kubernetes/uptime-kuma-ingress.yaml` |
 
 ## Database and backups
