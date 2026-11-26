@@ -1,35 +1,79 @@
 - name: Install node exporter
-  ansible.builtin.apt:
-    name: prometheus-node-exporter
-    state: present
-    update_cache: true
+  when: node_exporter_state == 'present'
+  block:
+    - name: Install node exporter
+      ansible.builtin.apt:
+        name: prometheus-node-exporter
+        state: present
+        update_cache: true
 
-- name: Ensure node exporter is enabled and started
-  ansible.builtin.service:
-    name: prometheus-node-exporter
-    state: started
-    enabled: true
+    - name: Ensure node exporter is enabled and started
+      ansible.builtin.service:
+        name: prometheus-node-exporter
+        state: started
+        enabled: true
 
-- name: Check for the smartmon collector
-  ansible.builtin.stat:
-    path: /usr/lib/systemd/system/prometheus-node-exporter-smartmon.timer
-  register: node_exporter_smartmon
+    - name: Check for the smartmon collector
+      ansible.builtin.stat:
+        path: /usr/lib/systemd/system/prometheus-node-exporter-smartmon.timer
+      register: node_exporter_smartmon
 
-# The VMs have virtual disks without SMART data, so the collector always fails (alert NodeSystemdServiceFailed).
-- name: Stop, disable and mask the smartmon collector
-  ansible.builtin.systemd_service:
-    name: "{{ item }}"
-    state: stopped
-    enabled: false
-    masked: true
-  loop:
-    - prometheus-node-exporter-smartmon.timer
-    - prometheus-node-exporter-smartmon.service
-  when: node_exporter_smartmon.stat.exists
+    # The VMs have virtual disks without SMART data, so the collector always fails (alert NodeSystemdServiceFailed).
+    - name: Stop, disable and mask the smartmon collector
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        state: stopped
+        enabled: false
+        masked: true
+      loop:
+        - prometheus-node-exporter-smartmon.timer
+        - prometheus-node-exporter-smartmon.service
+      when: node_exporter_smartmon.stat.exists
 
-- name: Clear the failed state of the smartmon collector
-  ansible.builtin.command: systemctl reset-failed prometheus-node-exporter-smartmon.service
-  register: node_exporter_smartmon_reset
-  changed_when: false
-  failed_when: false
-  when: node_exporter_smartmon.stat.exists
+    - name: Clear the failed state of the smartmon collector
+      ansible.builtin.command: systemctl reset-failed prometheus-node-exporter-smartmon.service
+      changed_when: false
+      failed_when: false
+      when: node_exporter_smartmon.stat.exists
+
+- name: Remove node exporter
+  when: node_exporter_state == 'absent'
+  block:
+    - name: Stop node exporter and its collector timers
+      ansible.builtin.shell: |
+        set -o pipefail
+        units=$(systemctl list-units --all --plain --no-legend 'prometheus-node-exporter*' | awk '{print $1}')
+        [ -z "$units" ] && exit 0
+        systemctl stop $units
+        echo changed
+      args:
+        executable: /bin/bash
+      register: node_exporter_stop
+      changed_when: "'changed' in node_exporter_stop.stdout"
+
+    # Masks from the present branch are /dev/null links in /etc and survive a purge.
+    - name: Remove leftover masks of the collectors
+      ansible.builtin.file:
+        path: "/etc/systemd/system/{{ item }}"
+        state: absent
+      loop:
+        - prometheus-node-exporter-smartmon.timer
+        - prometheus-node-exporter-smartmon.service
+
+    - name: Purge node exporter and its collectors
+      ansible.builtin.apt:
+        name:
+          - prometheus-node-exporter
+          - prometheus-node-exporter-collectors
+        state: absent
+        purge: true
+        autoremove: true
+
+    - name: Reload systemd
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+
+    - name: Clear the failed state of node exporter units
+      ansible.builtin.command: systemctl reset-failed 'prometheus-node-exporter*'
+      changed_when: false
+      failed_when: false

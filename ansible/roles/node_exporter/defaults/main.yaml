@@ -1,0 +1,2 @@
+# absent: purge it (k3s nodes, where the chart's DaemonSet runs instead).
+node_exporter_state: present

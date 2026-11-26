@@ -177,7 +177,7 @@ as release `monitoring` in namespace `monitoring`. The chart versions of every A
 their `targetRevision`; Renovate opens a PR for new ones (major versions get the label `breaking`).
 
 ```
-node_exporter (k3s nodes + db, Ansible) ─┐
+node_exporter (k3s nodes: chart; db: Ansible) ─┐
 postgres_exporter (db VM, Ansible) ──────┤
 kubelet / cAdvisor, API server ──────┼─▶ Prometheus ──▶ alert rules ──▶ Alertmanager ──▶ Discord
 kube-state-metrics, CoreDNS ─────────┘        │
@@ -187,7 +187,7 @@ kube-state-metrics, CoreDNS ─────────┘        │
 | Component | Notes |
 | --- | --- |
 | Prometheus | 10 days retention, 10Gi volume. Every series gets `cluster="rise"` (default scrape class); the dotdc dashboards filter on it |
-| node_exporter | not deployed by the chart: every host already runs it on `:9100` (Ansible role `node_exporter`, a second one would clash on the port). Prometheus finds the k3s nodes through the Kubernetes API (`additionalScrapeConfigs`, job `node-exporter`, label `node`). The `db` VM is no k3s node: it is a static target (`10.11.2.113:9100`, scrape job `node-exporter-db` relabelled to job `node-exporter`, label `node="db"`), so the node alerts cover it too. UFW on `db` opens 9100 to the build server and the k3s nodes. `web` is not scraped by the cluster |
+| node_exporter | the chart's DaemonSet on every k3s node (hostNetwork, `:9100`), job `node-exporter`, labels `instance` and `node` set to the node name. The native package is purged from the k3s nodes by the Ansible role `node_exporter` (`node_exporter_state: absent`), as both bind the same port. The `db` VM is no k3s node: it keeps the native exporter (Ansible) as a static target (`10.11.2.113:9100`, scrape job `node-exporter-db` relabelled to job `node-exporter`, label `node="db"`), so the node alerts cover it too. UFW opens 9100 to the k3s nodes. The chart's exporter has no systemd collector, so `NodeSystemdServiceFailed` only covers `db` |
 | postgres_exporter | on the `db` VM (Ansible role `postgres_exporter`, tag `monitoring`), port `9187`, open only to the k3s nodes. Logs in over the local socket as role `prometheus` (peer auth, member of `pg_monitor`), so no password. Scraped as job `postgres` with a static target (`additionalScrapeConfigs`, label `node="db"`): change the IP there if `db` moves |
 | kube-state-metrics | deployed by the chart; source of the `kube_deployment_*` metrics used by the Rise alerts |
 | Dropped metrics | k3s runs the control plane in one process, so the kubelet's `/metrics` also returned every `apiserver_*`, `etcd_*`, `scheduler_*` and `workqueue_*` series already scraped by job `apiserver` (and dashboards without a `job` filter counted them twice). Those are dropped from job `kubelet`, and the unused `_bucket` histograms from job `apiserver` (except `apiserver_client_certificate_expiration_seconds_bucket`, used by an alert). The chart's API server SLO/burn-rate rules are off, as they need those histograms. Before this, Prometheus held ~149k series, 70k from `kubelet` and 50k from `apiserver` |

@@ -23,9 +23,10 @@ ansible-playbook
 | `k3s_storage` | group `k3s_storage` (tags `k8s`, `storage`) | bind-mounts `/home/vicuser/k3s-storage` (data disk) at `/var/lib/rancher/k3s/storage` and labels the node `rise/storage=data`; labels the `k3s_monitoring` nodes `rise/monitoring=true` (Prometheus, Grafana) and removes that label elsewhere |
 | `swap` | `ansible` | a 2 GiB swap file `/swapfile` with `vm.swappiness=10`, so the build server slows down instead of freezing when memory runs out |
 | `common_setup` | all | UFW rules, and stops/masks `openipmi` (the VMs have no IPMI hardware, the failed service triggered `NodeSystemdServiceFailed`) |
-| `node_exporter` | all (tag `monitoring`) | `prometheus-node-exporter` on `:9100`, scraped by the cluster Prometheus; masks the smartmon collector (no SMART data on the VMs, it failed every run) |
+| `node_exporter` | `db` (tag `monitoring`) | `prometheus-node-exporter` on `:9100`, scraped by the cluster Prometheus; masks the smartmon collector (no SMART data on the VMs, it failed every run). On `k3s_cluster` it runs with `node_exporter_state: absent`: stops and purges the package and its collectors, because the chart's node-exporter DaemonSet runs there and binds the same port |
 | `postgres_exporter` | `db` (tag `monitoring`) | postgres_exporter on `:9187`, logs in as role `prometheus` over the local socket |
-| `prometheus`, `grafana`, `loki` | `ansible` (tag `monitoring`) | a monitoring stack as VM services on the build server, next to the one in the cluster: Prometheus (localhost only, scrapes node_exporter on every host), Grafana on `:3000`, Loki |
+| `prometheus`, `grafana`, `loki` | not run (legacy, play commented out) | a monitoring stack as VM services on the build server: Prometheus (localhost only, scrapes node_exporter on every host), Grafana on `:3000`, Loki. Replaced by the cluster stack; kept for reference |
+| `legacy_monitoring_cleanup` | `ansible` (tag `monitoring`) | removes the old native monitoring stack (Prometheus, Grafana, Loki): stops and purges the packages, unmounts and deletes the Loki data image, removes their config, data, users, the Loki journal namespace and the Grafana apt repository, and closes UFW ports 3000 and 3100. Monitoring runs only in the cluster now |
 | `uptime_kuma` | `ansible` (tag `monitoring`) | Uptime Kuma in Docker on `:3002`, published as status page by `kubernetes/uptime-kuma-ingress.yaml` |
 
 ## Database and backups

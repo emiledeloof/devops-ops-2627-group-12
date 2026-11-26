@@ -50,9 +50,17 @@ spec:
             - sourceLabels: [__name__]
               regex: kubernetes_feature_enabled
               action: drop
-        # Every node already runs node_exporter on :9100 (Ansible role node_exporter).
         nodeExporter:
-          enabled: false
+          enabled: true
+        # Replaces the chart's relabelings, so instance is kept; node is used by the dashboards and alerts.
+        prometheus-node-exporter:
+          prometheus:
+            monitor:
+              relabelings:
+              - sourceLabels: [__meta_kubernetes_pod_node_name]
+                targetLabel: instance
+              - sourceLabels: [__meta_kubernetes_pod_node_name]
+                targetLabel: node
         defaultRules:
           rules:
             etcd: false
@@ -268,19 +276,7 @@ spec:
                     requests:
                       storage: 10Gi
             additionalScrapeConfigs:
-            - job_name: node-exporter
-              kubernetes_sd_configs:
-              - role: node
-              relabel_configs:
-              - source_labels: [__address__]
-                regex: (.+):\d+
-                replacement: $1:9100
-                target_label: __address__
-              - source_labels: [__meta_kubernetes_node_name]
-                target_label: node
-              - target_label: cluster
-                replacement: rise
-            # The db VM is no k3s node; same job name, so the node alerts cover it too.
+            # The db VM is no k3s node; same job name as the chart's exporter, so the node alerts cover it too.
             - job_name: node-exporter-db
               static_configs:
               - targets: ["10.11.2.113:9100"]
