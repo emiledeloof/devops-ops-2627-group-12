@@ -11,7 +11,8 @@
     - prometheus.service
     - grafana-server.service
     - loki.service
-  when: item in ansible_facts.services
+  # A leftover drop-in (loki.service.d) lists the unit as not-found after the package is gone.
+  when: item in ansible_facts.services and ansible_facts.services[item].status != 'not-found'
 
 - name: Stop the loki journal namespace
   ansible.builtin.systemd_service:
