@@ -292,9 +292,16 @@ and `rise-production` subscribe through annotations in the ApplicationSet templa
 
 | Trigger | When | Message |
 | --- | --- | --- |
-| `on-sync-succeeded` | a sync finished; once per revision, so selfHeal re-syncs stay quiet | green, with the short commit |
-| `on-sync-failed` | a sync ended in `Error` or `Failed`; once per revision | red, with Argo CD's error message |
+| `on-sync-succeeded` | a sync finished; once per revision, so selfHeal re-syncs stay quiet | green "✅ rise-&lt;env&gt; deployed", with the image tag, namespace and short commit |
+| `on-sync-failed` | a sync ended in `Error` or `Failed`; once per revision | red, with Argo CD's error message and every failed resource or hook (e.g. `Job/rise-smoke-test: …`) |
 | `on-health-degraded` | health became `Degraded` | orange, with the health message |
+
+For the Rise Applications a sync only succeeds after the PostSync hook `rise-smoke-test`
+(app repo, `.config/base/smoke-test-job.yaml`) passed. Argo CD starts it once every resource
+is Healthy, so the green message means migrated (`rise-migrate`), rolled out and answering on `/` and
+`/api/rooms`. A failing smoke test or migration shows up in the red message under **Failed**. The
+image tag is the `emiledeloofhg/devops` entry of the Application's image summary; for an Application
+without that image the message falls back to "Synced, all resources healthy."
 
 The URL is read from key `discord-webhook-url` of the Secret `argocd-notifications-secret`.
 By default Ansible fills it with `alertmanager_discord_webhook_url`; to use another channel, set
