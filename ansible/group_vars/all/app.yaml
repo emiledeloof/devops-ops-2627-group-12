@@ -22,6 +22,8 @@ app_env:
   Database__Admin__Password: "{{ vault_admin_password }}"
   # Only set for the cluster (group_vars/k3s_server); empty disables the sink.
   Loki__Url: "{{ app_loki_url | default('') }}"
+  GooglePlaces__PlaceId: "{{ vault_places_id }}"
+  GooglePlaces__ApiKey: "{{ vault_places_key }}"
 
 # Staging (.env-test): same as app_env, except database and Stripe redirect URLs
 app_env_test: "{{ app_env | combine(app_env_test_overrides) }}"
