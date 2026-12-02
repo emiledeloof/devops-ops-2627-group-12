@@ -132,7 +132,16 @@
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
-      }
+      },
+      "transformations": [
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^.*\\D(\\d+)( .*)?$",
+            "renamePattern": "dpo-$1$2"
+          }
+        }
+      ]
     },
     {
       "type": "stat",
@@ -189,7 +198,16 @@
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
-      }
+      },
+      "transformations": [
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^.*\\D(\\d+)( .*)?$",
+            "renamePattern": "dpo-$1$2"
+          }
+        }
+      ]
     },
     {
       "type": "stat",
@@ -249,7 +267,16 @@
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
-      }
+      },
+      "transformations": [
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^.*\\D(\\d+)( .*)?$",
+            "renamePattern": "dpo-$1$2"
+          }
+        }
+      ]
     },
     {
       "id": 5,
@@ -340,7 +367,16 @@
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
-      }
+      },
+      "transformations": [
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^.*\\D(\\d+)( .*)?$",
+            "renamePattern": "dpo-$1$2"
+          }
+        }
+      ]
     },
     {
       "type": "timeseries",
@@ -401,7 +437,16 @@
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
-      }
+      },
+      "transformations": [
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^.*\\D(\\d+)( .*)?$",
+            "renamePattern": "dpo-$1$2"
+          }
+        }
+      ]
     },
     {
       "type": "timeseries",
@@ -478,7 +523,16 @@
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
-      }
+      },
+      "transformations": [
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^.*\\D(\\d+)( .*)?$",
+            "renamePattern": "dpo-$1$2"
+          }
+        }
+      ]
     },
     {
       "type": "timeseries",
@@ -555,7 +609,16 @@
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
-      }
+      },
+      "transformations": [
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^.*\\D(\\d+)( .*)?$",
+            "renamePattern": "dpo-$1$2"
+          }
+        }
+      ]
     },
     {
       "type": "timeseries",
@@ -616,7 +679,16 @@
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
-      }
+      },
+      "transformations": [
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^.*\\D(\\d+)( .*)?$",
+            "renamePattern": "dpo-$1$2"
+          }
+        }
+      ]
     },
     {
       "type": "timeseries",
@@ -686,7 +758,16 @@
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
-      }
+      },
+      "transformations": [
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^.*\\D(\\d+)( .*)?$",
+            "renamePattern": "dpo-$1$2"
+          }
+        }
+      ]
     },
     {
       "type": "timeseries",
@@ -747,7 +828,16 @@
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
-      }
+      },
+      "transformations": [
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^.*\\D(\\d+)( .*)?$",
+            "renamePattern": "dpo-$1$2"
+          }
+        }
+      ]
     },
     {
       "id": 13,
@@ -828,7 +918,16 @@
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
-      }
+      },
+      "transformations": [
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^.*\\D(\\d+)( .*)?$",
+            "renamePattern": "dpo-$1$2"
+          }
+        }
+      ]
     },
     {
       "type": "bargauge",
@@ -896,7 +995,16 @@
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
-      }
+      },
+      "transformations": [
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^.*\\D(\\d+)( .*)?$",
+            "renamePattern": "dpo-$1$2"
+          }
+        }
+      ]
     },
     {
       "type": "timeseries",
@@ -982,7 +1090,16 @@
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
-      }
+      },
+      "transformations": [
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^.*\\D(\\d+)( .*)?$",
+            "renamePattern": "dpo-$1$2"
+          }
+        }
+      ]
     }
   ]
 }
