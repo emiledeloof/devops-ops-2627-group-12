@@ -124,7 +124,8 @@ spec:
 
               otelcol.processor.memory_limiter "default" {
                 check_interval   = "1s"
-                limit_percentage = 80
+                limit_percentage       = 80
+                spike_limit_percentage = 20
                 output {
                   metrics = [otelcol.processor.k8sattributes.default.input]
                   logs    = [otelcol.processor.k8sattributes.default.input]
