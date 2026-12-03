@@ -1,0 +1,27 @@
+# Managed by Ansible (ansible/local, role local_prometheus). Local environment only.
+global:
+  scrape_interval: 15s
+  external_labels:
+    environment: local
+
+scrape_configs:
+  # Label host = inventory name (web, db, ansible), used by the dashboards and Grafana alerts.
+  - job_name: node
+    static_configs:
+{% for h in groups['local_monitoring'] %}
+      - targets: ["{{ hostvars[h].ansible_host }}:9100"]
+        labels:
+          host: {{ h }}
+{% endfor %}
+
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+        labels:
+          host: {{ local_monitoring_host }}
+
+  - job_name: loki
+    static_configs:
+      - targets: ["localhost:3100"]
+        labels:
+          host: {{ local_monitoring_host }}

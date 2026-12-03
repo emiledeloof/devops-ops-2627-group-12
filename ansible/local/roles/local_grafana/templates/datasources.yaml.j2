@@ -1,0 +1,39 @@
+# Managed by Ansible (ansible/local, role local_grafana). Local environment only.
+# Fixed uids "prometheus" and "loki": the dashboards and alert rules refer to them.
+apiVersion: 1
+
+{% if not local_cloud_grafana_token %}
+deleteDatasources:
+  - name: Loki (cloud)
+    orgId: 1
+
+{% endif %}
+datasources:
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    access: proxy
+    url: http://localhost:9090
+    isDefault: true
+
+  - name: Loki
+    uid: loki
+    type: loki
+    access: proxy
+    url: http://localhost:3100
+{% if local_cloud_grafana_token %}
+
+  # Read-only view of the cloud logs: queries go through the cloud Grafana's data source
+  # proxy, with a Viewer service account token. Nothing is copied to the local Loki.
+  - name: Loki (cloud)
+    uid: loki-cloud
+    type: loki
+    access: proxy
+    url: {{ local_cloud_grafana_url }}/api/datasources/proxy/uid/{{ local_cloud_loki_uid }}
+    editable: false
+    jsonData:
+      httpHeaderName1: Authorization
+      manageAlerts: false
+    secureJsonData:
+      httpHeaderValue1: "Bearer {{ local_cloud_grafana_token }}"
+{% endif %}

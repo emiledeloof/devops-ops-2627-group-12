@@ -1,0 +1,30 @@
+# Settings for the local monitoring stack (monitoring.yaml). Secrets go in
+# local-secrets.yaml (not in git), see local-secrets.example.yaml.
+
+# The VM that runs Prometheus, Loki and Grafana.
+local_monitoring_host: ansible
+local_monitoring_ip: "{{ hostvars[local_monitoring_host].ansible_host }}"
+
+# Vagrant host-only network: the VMs and the Windows host (10.11.2.1). The monitoring
+# ports are only opened to this network.
+local_subnet: "10.11.2.0/24"
+
+local_loki_url: "http://{{ local_monitoring_ip }}:3100"
+local_loki_retention_period: 168h
+# info, not debug: Alloy also ships Loki's own journal, debug logs caused a log loop before.
+local_loki_log_level: info
+
+local_grafana_admin_password: admin
+
+# Discord webhook for Grafana's contact point. Empty: no contact point; the alert rules still
+# fire and are visible in Grafana (Alerting > Alert rules).
+local_alert_discord_webhook_url: ""
+
+# Read-only access to the cloud logs from the local Grafana, through the cloud Grafana's
+# data source proxy. Empty token: the data source "Loki (cloud)" is not created.
+local_cloud_grafana_url: "https://monitoring.bnb1-gent01.vichogent.be"
+local_cloud_loki_uid: loki
+local_cloud_grafana_token: ""
+
+# Local Rise (devops-local, deploy-local): docker compose override that sets Loki__Url.
+local_rise_env_dir: /opt/rise-local

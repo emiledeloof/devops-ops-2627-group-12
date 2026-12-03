@@ -1,0 +1,13 @@
+# Local Vagrant VMs (vagrant/vagrant-hosts.yml). Same names and IPs as ../inventory.yaml,
+# but only the three VMs that are monitored locally. Not used on the cloud.
+local_monitoring:
+  hosts:
+    web:
+      ansible_host: "10.11.2.112"   # devops-local: Rise via docker compose
+    db:
+      ansible_host: "10.11.2.113"   # devops-db: PostgreSQL
+    ansible:
+      ansible_host: "10.11.2.114"   # ansible-control: Prometheus, Loki, Grafana
+      ansible_connection: local
+  vars:
+    ansible_user: vagrant

@@ -86,4 +86,18 @@ for ip in 10.11.2.112 10.11.2.113 10.11.2.114 10.11.3.70 10.11.3.71; do
 done
 chown vagrant:vagrant /home/vagrant/.ssh/known_hosts
 # Run the full playbook (PostgreSQL version is detected automatically by the db role)
+# Its exit code is kept, so `vagrant up` still reports a failure, but the local monitoring
+# below runs anyway.
+set +e
 sudo -u vagrant -H bash -c 'cd ~/ansible && ansible-playbook -i inventory.yaml playbook.yaml'
+full_playbook_rc=$?
+set -e
+if [ "$full_playbook_rc" -ne 0 ]; then
+  echo "WARNING: the full playbook failed (exit $full_playbook_rc); running the local monitoring anyway" >&2
+fi
+
+# Local monitoring, logging and alerting (ansible/local, local environment only). Runs after
+# the full playbook: that one removes the native node_exporter from the k3s nodes.
+sudo -u vagrant -H bash -c 'cd ~/ansible/local && ansible-playbook monitoring.yaml'
+
+exit "$full_playbook_rc"
