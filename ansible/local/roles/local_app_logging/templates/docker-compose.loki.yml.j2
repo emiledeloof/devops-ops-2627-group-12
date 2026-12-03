@@ -1,0 +1,5 @@
+# Managed by Ansible (ansible/local, role local_app_logging). Local environment only.
+services:
+  app:
+    environment:
+      Loki__Url: "{{ local_loki_url }}"

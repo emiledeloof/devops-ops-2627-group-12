@@ -1,0 +1,40 @@
+- name: Install Loki
+  ansible.builtin.apt:
+    name: loki
+    state: present
+
+- name: Create the Loki data and rules directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: loki
+    mode: "0750"
+  loop:
+    - /var/lib/loki
+    - /var/lib/loki/rules
+
+- name: Configure Loki
+  ansible.builtin.template:
+    src: config.yml.j2
+    dest: /etc/loki/config.yml
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart loki
+
+- name: Ensure Loki is enabled and started
+  ansible.builtin.service:
+    name: loki
+    state: started
+    enabled: true
+
+- name: Flush handlers (Loki must run before Alloy and the app push to it)
+  ansible.builtin.meta: flush_handlers
+
+- name: Wait until Loki is ready
+  ansible.builtin.uri:
+    url: http://localhost:3100/ready
+  register: local_loki_ready
+  until: local_loki_ready.status == 200
+  retries: 30
+  delay: 5

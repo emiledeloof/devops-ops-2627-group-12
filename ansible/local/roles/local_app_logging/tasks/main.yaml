@@ -1,0 +1,33 @@
+# The local Rise app runs with docker compose (deploy-local, vagrant/provisioning/devops-local.sh).
+# deploy-local adds this override file when it exists; it sets Loki__Url, which turns on the
+# app's Serilog Loki sink (same variable as in the cluster, see group_vars/all/app.yaml).
+- name: Create the local Rise directory
+  ansible.builtin.file:
+    path: "{{ local_rise_env_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0750"
+
+- name: Deploy the docker compose override with Loki__Url
+  ansible.builtin.template:
+    src: docker-compose.loki.yml.j2
+    dest: "{{ local_rise_env_dir }}/docker-compose.loki.yml"
+    owner: root
+    group: root
+    mode: "0644"
+  register: local_app_logging_override
+
+- name: Check whether the local Rise app is running
+  ansible.builtin.command: docker compose ls --quiet
+  register: local_app_logging_compose
+  changed_when: false
+  failed_when: false
+
+- name: Restart the app with the override when it is already running
+  ansible.builtin.command: deploy-local up
+  when:
+    - local_app_logging_override.changed
+    - local_app_logging_compose.rc == 0
+    - local_app_logging_compose.stdout | trim | length > 0
+  changed_when: true

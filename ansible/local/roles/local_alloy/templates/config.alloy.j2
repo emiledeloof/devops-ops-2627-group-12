@@ -1,0 +1,31 @@
+// Managed by Ansible (ansible/local, role local_alloy). Local environment only.
+// Sends the systemd journal of this VM to Loki on {{ local_monitoring_host }}.
+
+loki.relabel "journal" {
+  forward_to = []
+
+  rule {
+    source_labels = ["__journal__systemd_unit"]
+    target_label  = "unit"
+  }
+  rule {
+    source_labels = ["__journal_priority_keyword"]
+    target_label  = "level"
+  }
+}
+
+loki.source.journal "journal" {
+  forward_to    = [loki.write.local.receiver]
+  relabel_rules = loki.relabel.journal.rules
+  max_age       = "12h"
+  labels        = {
+    job  = "systemd-journal",
+    host = "{{ inventory_hostname }}",
+  }
+}
+
+loki.write "local" {
+  endpoint {
+    url = "{{ local_loki_url }}/loki/api/v1/push"
+  }
+}
