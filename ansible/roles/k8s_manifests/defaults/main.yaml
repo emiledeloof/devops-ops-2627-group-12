@@ -10,3 +10,4 @@ k8s_grafana_dashboards:
   - { name: db-server, file: db-server.json }
   - { name: node-memory, file: node-memory.json }
   - { name: rise-http, file: rise-http.json }
+  - { name: rise-app, file: rise-app.json }

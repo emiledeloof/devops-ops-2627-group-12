@@ -58,7 +58,7 @@ Before applying the manifests, the role also creates what can't be in git:
 | Secret `grafana-github` (keys `GF_AUTH_GITHUB_CLIENT_ID`, `GF_AUTH_GITHUB_CLIENT_SECRET`) | `monitoring` | vault variables `vault_grafana_github_client_id` and `vault_grafana_github_client_secret` (GitHub OAuth App) |
 | Secret `alertmanager-discord` (key `webhook-url`) | `monitoring` | vault variable `alertmanager_discord_webhook_url` |
 | Secret `argocd-notifications-secret` (key `discord-webhook-url`) | `argocd` | `argocd_discord_webhook_url` (role defaults; same webhook as Alertmanager) |
-| ConfigMaps `rise-application-logs`, `cluster-logs`, `db-server`, `node-memory`, `rise-http` (label `grafana_dashboard: "1"`) | `monitoring` | `kubernetes/dashboards/*.json`, listed in `k8s_grafana_dashboards` (role defaults) |
+| ConfigMaps `rise-application-logs`, `cluster-logs`, `db-server`, `node-memory`, `rise-http`, `rise-app` (label `grafana_dashboard: "1"`) | `monitoring` | `kubernetes/dashboards/*.json`, listed in `k8s_grafana_dashboards` (role defaults) |
 
 It's safe to re-apply; unchanged objects are left as they are. Objects **removed** from a file
 are not deleted from the cluster: delete them with `kubectl delete`.
@@ -213,6 +213,7 @@ kube-state-metrics, CoreDNS ─────────┘        │
 | General | Database server (db) | `kubernetes/dashboards/db-server.json`, loaded through the dashboard sidecar: host (CPU, load, memory, disks, network, services, last backup) and PostgreSQL (connections, transactions, rows, cache hit ratio, size, locks, deadlocks, temp files, longest transaction), with a database filter |
 | General | Node memory | `kubernetes/dashboards/node-memory.json`, loaded through the dashboard sidecar: per node memory available, PSI (some/full), major page faults, swap, OOM kills, and memory requests/limits vs allocatable (overcommit), with a node filter |
 | General | Rise HTTP | `kubernetes/dashboards/rise-http.json`, loaded through the dashboard sidecar: public URL status and uptime, requests by status code, 5xx share and p50/p95/p99 response time (Traefik), blackbox check duration per phase and TLS certificate expiry, with an environment filter. See [User-facing alerts](#user-facing-alerts) |
+| General | Rise application | `kubernetes/dashboards/rise-app.json`, loaded through the dashboard sidecar: inside the app, from its OpenTelemetry metrics and traces. API requests, status codes and p95 per route (plus a per-route table for the time range), PostgreSQL query time, queries/s and connection pool (Npgsql), outgoing calls per host, .NET runtime per pod (CPU, memory, GC, thread pool, exceptions, lock contention) and tables of slow and failed traces from Tempo, with environment and pod filters. See [Rise application dashboard](#rise-application-dashboard) |
 
 The chart's own ~20 dashboards are off (`defaultDashboardsEnabled: false`).
 
@@ -468,6 +469,21 @@ kubectl -n monitoring get svc alloy -o jsonpath='{.spec.ports[*].name}'     # �
 kubectl -n monitoring port-forward ds/alloy 12345                           # UI: otelcol.* components healthy
 # Explore → Prometheus: target_info; Explore → Loki: {service_name=~".+"}
 ```
+
+## Rise application dashboard
+
+Built on what Rise sends over OTLP (`Server/Telemetry/TelemetryExtensions.cs` in the app repo):
+ASP.NET Core, HttpClient, .NET runtime and Npgsql metrics, and traces of `/api` requests.
+
+- **Environment and pod filters.** Resource attributes (`k8s_namespace_name`, `k8s_pod_name`) are
+  only on `target_info`, so every query joins them on:
+  `… * on (job, instance) group_left (k8s_namespace_name, k8s_pod_name) target_info{…}`.
+  `instance` is the SDK's `service.instance.id`, a new one per pod start.
+- **`job="rise"` everywhere.** Alloy's own metrics use the same names (`http_server_request_duration_seconds`, job `alloy`).
+- **5 min windows.** The SDK exports every 60 s; Grafana's `$__rate_interval` would hold a single sample and draw nothing.
+- **API only where it says API.** Pages, Blazor files and the kubelet probes on `/` have no `http_route`; they're one line ("pages, files, probes") in **Requests by route**.
+- **Not the same numbers as Rise HTTP.** That dashboard measures at Traefik (what the visitor gets, all paths); this one inside the app, so its response times leave out Traefik and the network.
+- Outgoing calls leave out the app's own telemetry pushes (Alloy, Loki).
 
 ## Traces (Tempo)
 
