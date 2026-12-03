@@ -250,6 +250,8 @@ spec:
         prometheus:
           prometheusSpec:
             retention: 10d
+            # OTLP metrics from Alloy (alloy.yaml).
+            enableRemoteWriteReceiver: true
             # Requests ≈ measured usage; limit leaves room for the WAL replay at startup.
             resources:
               requests: {cpu: 100m, memory: 512Mi}
@@ -325,6 +327,30 @@ spec:
             type: loki
             url: http://loki.monitoring:3100
             access: proxy
+            # trace_id of OTLP logs links to Tempo; $$ escapes provisioning's env expansion.
+            jsonData:
+              derivedFields:
+              - name: TraceID
+                matcherType: label
+                matcherRegex: trace_id
+                datasourceUid: tempo
+                url: "$${__value.raw}"
+          # Traces from kubernetes/tempo.yaml, via Alloy's OTLP receiver.
+          - name: Tempo
+            uid: tempo
+            type: tempo
+            url: http://tempo.monitoring:3200
+            access: proxy
+            jsonData:
+              tracesToLogsV2:
+                datasourceUid: loki
+                filterByTraceID: true
+                spanStartTimeShift: "-5m"
+                spanEndTimeShift: "5m"
+              lokiSearch:
+                datasourceUid: loki
+              nodeGraph:
+                enabled: true
           # Updating bundled plugins at startup fails (read-only) and unregisters prometheus.
           grafana.ini:
             plugins:

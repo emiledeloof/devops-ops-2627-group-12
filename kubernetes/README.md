@@ -9,7 +9,8 @@ Cluster configuration kept in this repository.
 | `monitoring.yaml` | Argo CD Application `monitoring`: kube-prometheus-stack (Prometheus, Alertmanager, Grafana, kube-state-metrics), alert rules and the Discord receiver. See [Monitoring](#monitoring) |
 | `loki.yaml` | Argo CD Application `loki`: Loki in single-binary mode, stores the logs. See [Logs](#logs-loki) |
 | `blackbox.yaml` | Argo CD Application `blackbox`: blackbox-exporter, checks the public Rise URLs over HTTP. See [User-facing alerts](#user-facing-alerts) |
-| `alloy.yaml` | Argo CD Application `alloy`: Grafana Alloy on every node, sends the logs of the cluster's pods to Loki. See [Cluster logs](#cluster-logs-alloy) |
+| `tempo.yaml` | Argo CD Application `tempo`: Tempo in single-binary mode, stores the traces. See [Traces](#traces-tempo) |
+| `alloy.yaml` | Argo CD Application `alloy`: Grafana Alloy on every node, sends the logs of the cluster's pods to Loki and receives OTLP. See [Cluster logs](#cluster-logs-alloy) and [OpenTelemetry](#opentelemetry-otlp-alloy) |
 | `argocd-notifications.yaml` | Argo CD notifications to Discord (`argocd-notifications-cm`): sync succeeded, sync failed and health degraded. See [Argo CD notifications](#argo-cd-notifications) |
 | `rise-applications.yaml` | Argo CD ApplicationSet `rise`: generates the Applications `rise-staging` and `rise-production` for the Rise app repo. See [Rise Applications](#rise-applications) |
 | `uptime-kuma-ingress.yaml` | public Uptime Kuma status page on `status.bnb1-gent01.vichogent.be`; Uptime Kuma itself runs on the build server. See [Status page](#status-page-uptime-kuma) |
@@ -62,7 +63,7 @@ Before applying the manifests, the role also creates what can't be in git:
 It's safe to re-apply; unchanged objects are left as they are. Objects **removed** from a file
 are not deleted from the cluster: delete them with `kubectl delete`.
 
-`monitoring.yaml` and `loki.yaml` only create Argo CD Applications; Argo CD then installs the Helm
+`monitoring.yaml`, `loki.yaml` and `tempo.yaml` only create Argo CD Applications; Argo CD then installs the Helm
 charts and keeps them in sync (`selfHeal`, `prune`). Change the values in the file, not in the
 cluster.
 
@@ -186,14 +187,14 @@ kube-state-metrics, CoreDNS ─────────┘        │
 
 | Component | Notes |
 | --- | --- |
-| Prometheus | 10 days retention, 10Gi volume. Every series gets `cluster="rise"` (default scrape class); the dotdc dashboards filter on it |
+| Prometheus | 10 days retention, 10Gi volume. Every series gets `cluster="rise"` (default scrape class); the dotdc dashboards filter on it. The remote write receiver is on (`/api/v1/write`) for the OTLP metrics from Alloy |
 | node_exporter | the chart's DaemonSet on every k3s node (hostNetwork, `:9100`), job `node-exporter`, labels `instance` and `node` set to the node name. The native package is purged from the k3s nodes by the Ansible role `node_exporter` (`node_exporter_state: absent`), as both bind the same port. The `db` VM is no k3s node: it keeps the native exporter (Ansible) as a static target (`10.11.2.113:9100`, scrape job `node-exporter-db` relabelled to job `node-exporter`, label `node="db"`), so the node alerts cover it too. UFW opens 9100 to the k3s nodes. The chart's exporter has no systemd collector, so `NodeSystemdServiceFailed` only covers `db` |
 | postgres_exporter | on the `db` VM (Ansible role `postgres_exporter`, tag `monitoring`), port `9187`, open only to the k3s nodes. Logs in over the local socket as role `prometheus` (peer auth, member of `pg_monitor`), so no password. Scraped as job `postgres` with a static target (`additionalScrapeConfigs`, label `node="db"`): change the IP there if `db` moves |
 | kube-state-metrics | deployed by the chart; source of the `kube_deployment_*` metrics used by the Rise alerts |
 | Dropped metrics | k3s runs the control plane in one process, so the kubelet's `/metrics` also returned every `apiserver_*`, `etcd_*`, `scheduler_*` and `workqueue_*` series already scraped by job `apiserver` (and dashboards without a `job` filter counted them twice). Those are dropped from job `kubelet`, and the unused `_bucket` histograms from job `apiserver` (except `apiserver_client_certificate_expiration_seconds_bucket`, used by an alert). The chart's API server SLO/burn-rate rules are off, as they need those histograms. Before this, Prometheus held ~149k series, 70k from `kubelet` and 50k from `apiserver` |
 | Not scraped | kube-controller-manager, kube-scheduler, etcd, kube-proxy: embedded in k3s and not exposed separately. Their rules are off too, so they don't alert |
 | Alertmanager | config from the `AlertmanagerConfig` named `discord` (see [Alerting](#alerting)) |
-| Grafana | admin user from secret `grafana-admin`, 1Gi volume, data sources Prometheus (from the chart) and Loki |
+| Grafana | admin user from secret `grafana-admin`, 1Gi volume, data sources Prometheus (from the chart), Loki and Tempo |
 
 ### Access
 
@@ -314,8 +315,8 @@ Volumes use k3s' `local-path` storage: a folder on one node under
 `/var/lib/rancher/k3s/storage`. On the nodes in the inventory group `k3s_storage` (dpo-18 =
 `ansible`, dpo-54 = `k3s-control`) the Ansible role `k3s_storage` bind-mounts
 `/home/vicuser/k3s-storage` (on the 50GB data disk) at that path and labels the node
-`rise/storage=data`. Loki has `nodeSelector: rise/storage: data`, so its volume is always
-created on the data disk. The other nodes, dpo-53 (`k3s-node-1`) and `web`, aren't in the group
+`rise/storage=data`. Loki and Tempo have `nodeSelector: rise/storage: data`, so their volumes are
+always created on the data disk. The other nodes, dpo-53 (`k3s-node-1`) and `web`, aren't in the group
 and run none of them.
 
 Prometheus and Grafana run only on the nodes in the inventory group `k3s_monitoring` (now
@@ -356,6 +357,7 @@ node:
 | Grafana sidecars (dashboards, data sources) | 10m CPU, 96Mi | 192Mi |
 | Loki | 50m CPU, 128Mi | 512Mi |
 | Loki rules sidecar | 5m CPU, 96Mi | 192Mi |
+| Tempo | 20m CPU, 128Mi | 512Mi (~25Mi idle, measured locally; recheck once traces arrive) |
 | Alloy (per node) | 20m CPU, 192Mi | 512Mi |
 | blackbox-exporter | 10m CPU, 32Mi | 64Mi |
 
@@ -427,6 +429,92 @@ port 12345 of each pod: `kubectl -n monitoring port-forward ds/alloy 12345`.
 All these logs share Loki's 10Gi volume and 7 days retention. Check the usage now and then:
 `kubectl -n monitoring exec loki-0 -c loki -- df -h /var/loki`.
 
+## OpenTelemetry (OTLP, Alloy)
+
+The same Alloy pods are the cluster's OpenTelemetry collector. They receive OTLP on the Service
+`alloy.monitoring`:
+
+| Port | Protocol | Endpoint for an SDK (`OTEL_EXPORTER_OTLP_ENDPOINT`) |
+| --- | --- | --- |
+| 4317 | gRPC | `http://alloy.monitoring:4317` |
+| 4318 | HTTP/protobuf | `http://alloy.monitoring:4318` |
+
+```
+app (OTLP) ──▶ Service alloy:4317/4318 ──▶ memory_limiter ──▶ k8sattributes ──▶ batch ─┬─ metrics ──▶ Prometheus (remote write)
+                                                                                        ├─ logs ─────▶ Loki (/otlp)
+                                                                                        └─ traces ───▶ Tempo (:4317)
+```
+
+| Step | What |
+| --- | --- |
+| `memory_limiter` | refuses data above 80% of Alloy's memory limit, so a burst can't get the pod `OOMKilled` (the sender retries) |
+| `k8sattributes` | adds `k8s.namespace.name`, `k8s.pod.name`, `k8s.pod.uid` and `k8s.node.name`, found from the sender's pod IP. No deployment name: the chart's ClusterRole can't read ReplicaSets |
+| metrics | converted to Prometheus series (`service.name` → `job`, `service.instance.id` → `instance`, other resource attributes in `target_info`) and remote-written with `cluster="rise"` |
+| logs | sent to Loki's native OTLP endpoint; resource attributes such as `service.name` and `k8s.namespace.name` become labels (`service_name`, `k8s_namespace_name`), the rest structured metadata |
+| traces | sent to Tempo over OTLP gRPC (`tempo.monitoring:4317`), see [Traces](#traces-tempo) |
+
+The Service spreads the traffic over the Alloy pods of every node. Pod traffic between nodes is
+already open in UFW (flannel VXLAN), so no firewall change is needed. Namespaces with a
+default-deny NetworkPolicy need an egress rule to the `alloy` pods on 4317/4318; the Rise repo's
+`rise-egress` has one.
+
+Rise doesn't send OTLP yet: it still pushes its logs through Serilog (see [Logs](#logs-loki)).
+When it does, turn one of the two off, or every log line is stored twice.
+
+Check:
+
+```bash
+kubectl -n monitoring get svc alloy -o jsonpath='{.spec.ports[*].name}'     # … otlp-grpc otlp-http
+kubectl -n monitoring port-forward ds/alloy 12345                           # UI: otelcol.* components healthy
+# Explore → Prometheus: target_info; Explore → Loki: {service_name=~".+"}
+```
+
+## Traces (Tempo)
+
+`tempo.yaml` installs the Helm chart `tempo` from
+[grafana-community](https://github.com/grafana-community/helm-charts) (the `grafana/tempo` chart
+is deprecated and moved there) as release `tempo` in namespace `monitoring`: one pod
+(single-binary mode), local storage on a 10Gi volume on the data disk, 7 days retention (as Loki).
+
+Apps don't send to Tempo directly: they send OTLP to Alloy (see
+[OpenTelemetry](#opentelemetry-otlp-alloy)), which forwards the traces to
+`tempo.monitoring:4317`. Grafana queries it on `http://tempo.monitoring:3200`.
+
+| Setting | Why |
+| --- | --- |
+| `nodeSelector: rise/storage: data`, `persistence.size: 10Gi` | WAL, live-store and blocks all live under `/var/tempo`, the volume, so on the 50GB data disk |
+| `retention: 168h` | 7 days, like Loki; the backend worker deletes older blocks |
+| `reportingEnabled: false` | no usage reports to Grafana Labs |
+| receivers | the chart's defaults (OTLP and Jaeger); only Alloy's OTLP is used. The chart's templates break without the Jaeger block |
+
+Grafana:
+
+| Data source | Link |
+| --- | --- |
+| Tempo | **Logs for this span** opens Loki with the trace ID (`tracesToLogsV2`) |
+| Loki | OTLP log lines with a `trace_id` get a **TraceID** link to Tempo (`derivedFields`). Serilog lines have no trace ID, so no link |
+
+Useful TraceQL in **Explore → Tempo**:
+
+| What | TraceQL |
+| --- | --- |
+| everything from Rise | `{ resource.service.name = "rise" }` |
+| slow requests | `{ resource.service.name = "rise" && duration > 1s }` |
+| failed spans | `{ status = error }` |
+| one namespace | `{ resource.k8s.namespace.name = "staging" }` |
+
+The metrics generator (span metrics, service graph) is off: it costs memory and needs traffic first.
+Turn it on with `tempo.metricsGenerator` when the app sends traces.
+
+Check:
+
+```bash
+kubectl -n monitoring get pods -l app.kubernetes.io/name=tempo -o wide     # on a rise/storage=data node
+kubectl -n monitoring exec tempo-0 -- df -h /var/tempo
+kubectl -n monitoring port-forward svc/tempo 3200
+curl -s localhost:3200/ready                                               # ready
+```
+
 ## Status page (Uptime Kuma)
 
 Uptime Kuma runs **outside** the cluster, as a Docker container on the build server (Ansible
@@ -469,11 +557,14 @@ If the build server's IP changes, update the EndpointSlice.
 | No Argo CD messages in Discord | secret `argocd-notifications-secret` missing the key, Application not subscribed, or a template error | `kubectl -n argocd logs deploy/argocd-notifications-controller \| grep -i error` |
 | `RiseUnreachable` fires but the site works in a browser | the cluster can't reach the public URL itself (DNS or hairpin through the proxy) | `kubectl -n monitoring port-forward svc/blackbox-exporter 9115`, then `http://localhost:9115/probe?module=http_2xx&target=https://bnb1-gent01.vichogent.be/&debug=true` |
 | No `traefik_*` metrics | PodMonitor `traefik` finds no `metrics` port | `kubectl -n kube-system get pod -l app.kubernetes.io/name=traefik -o jsonpath='{.items[0].spec.containers[0].ports}'` |
-| Rise times out on the database, Loki or Stripe; or Traefik gives 504 | a NetworkPolicy in `staging`/`production` blocks it (from `rise-dev-group-4/.config/base/networkpolicy.yaml`: default deny, then DNS, Traefik → 8080, and rise → db:5432, Loki:3100, public :443/:587/:465) | `kubectl -n staging get networkpolicy`; test with the same rules as the app: `kubectl -n staging run np-test --rm -it --labels app=rise-migrate --image=nicolaka/netshoot -- nc -zv -w 5 10.11.2.113 5432`; if the db IP changed, update the `ipBlock` there |
+| Rise times out on the database, Loki or Stripe; or Traefik gives 504 | a NetworkPolicy in `staging`/`production` blocks it (from `rise-dev-group-4/.config/base/networkpolicy.yaml`: default deny, then DNS, Traefik → 8080, and rise → db:5432, Loki:3100, Alloy OTLP:4317/4318, public :443/:587/:465) | `kubectl -n staging get networkpolicy`; test with the same rules as the app: `kubectl -n staging run np-test --rm -it --labels app=rise-migrate --image=nicolaka/netshoot -- nc -zv -w 5 10.11.2.113 5432`; if the db IP changed, update the `ipBlock` there |
 | No logs in Loki | `Loki__Url` not in `rise-secrets` or pods not restarted, or Loki not running | `kubectl -n staging get secret rise-secrets -o jsonpath='{.data.Loki__Url}' \| base64 -d`, `kubectl -n monitoring get pods -l app.kubernetes.io/name=loki` |
 | No PostgreSQL data, `up{job="postgres"}` is 0 | exporter not running or port 9187 blocked on `db` | on `db`: `systemctl status prometheus-postgres-exporter`, `curl -s localhost:9187/metrics \| grep pg_up`, `ufw status \| grep 9187` |
 | `pg_up` is 0 | exporter runs but can't log in (role `prometheus` missing or peer auth not allowed in `pg_hba.conf`) | on `db`: `journalctl -u prometheus-postgres-exporter`, `sudo -u prometheus psql -h /run/postgresql -d postgres -c 'select 1'` |
 | No logs from a namespace in Loki | Alloy pod not running on that node, or the namespace is `staging`/`production` (skipped on purpose) | `kubectl -n monitoring get pods -l app.kubernetes.io/name=alloy -o wide`, `kubectl -n monitoring logs ds/alloy -c alloy \| grep -i error` |
 | Loki rejects pushes (`429`, `rate limit`) | more log volume than Loki's default ingestion limits | Alloy logs; raise `loki.limits_config.ingestion_rate_mb` in `loki.yaml` |
+| OTLP sender times out on `alloy.monitoring:4317/4318` | NetworkPolicy in the sender's namespace blocks it, or the Alloy pods aren't running | `kubectl -n monitoring get pods -l app.kubernetes.io/name=alloy`; `kubectl -n <ns> get networkpolicy` |
+| Traces missing in Tempo | Tempo not running, or Alloy can't reach it | `kubectl -n monitoring get pods -l app.kubernetes.io/name=tempo`; `kubectl -n monitoring logs ds/alloy -c alloy \| grep -i tempo` |
+| OTLP metrics missing in Prometheus | remote write refused (receiver off) or failing | `kubectl -n monitoring logs ds/alloy -c alloy \| grep -i remote_write` |
 | Status page gives 502 / 504 | Uptime Kuma container down, or port 3002 blocked on the build server | on `ansible`: `docker ps --filter name=uptime-kuma`, `ufw status \| grep 3002` |
 | Grafana pod stuck in `Init:` | an init container doesn't finish (e.g. a dashboard download) | `kubectl -n monitoring get pod <pod> -o jsonpath='{.status.initContainerStatuses}'` |
