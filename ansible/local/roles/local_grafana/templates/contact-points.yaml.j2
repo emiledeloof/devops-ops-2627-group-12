@@ -1,0 +1,22 @@
+# Managed by Ansible (ansible/local, role local_grafana). Local environment only.
+# Holds the Discord webhook: not world-readable, never in git.
+apiVersion: 1
+
+contactPoints:
+  - orgId: 1
+    name: Discord
+    receivers:
+      - uid: local-discord
+        type: discord
+        settings:
+          url: "{{ local_alert_discord_webhook_url }}"
+        disableResolveMessage: false
+
+# Every alert goes to Discord, grouped per rule.
+policies:
+  - orgId: 1
+    receiver: Discord
+    group_by: [grafana_folder, alertname]
+    group_wait: 30s
+    group_interval: 5m
+    repeat_interval: 4h
