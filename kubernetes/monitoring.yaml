@@ -234,7 +234,7 @@ spec:
                 annotations:
                   summary: "Blackbox probe {{ $labels.job }} doesn't run, RiseUnreachable can't fire"
 
-        # Off the control plane (CI builds), with a CPU share and more probe slack: the 1s default timeout restarted it under load.
+        # On the k3s_monitoring node, with a CPU share and more probe slack: the 1s default timeout restarted it under load.
         prometheusOperator:
           nodeSelector:
             rise/monitoring: "true"
@@ -254,7 +254,7 @@ spec:
             resources:
               requests: {cpu: 100m, memory: 512Mi}
               limits: {memory: 1Gi}
-            # Build server (inventory group k3s_monitoring), off the control plane.
+            # Inventory group k3s_monitoring: the control plane (the build server's 3.8 GiB ran out).
             nodeSelector:
               rise/monitoring: "true"
             serviceMonitorSelectorNilUsesHelmValues: false

@@ -62,7 +62,7 @@
   roles:
     - argocd
 
-# The build server has 3.8 GiB RAM and runs the monitoring pods; swap keeps it responsive.
+# The build server has 3.8 GiB RAM and runs Loki, Tempo and Uptime Kuma; swap keeps it responsive.
 - name: Add swap on the build server
   hosts: ansible
   become: true

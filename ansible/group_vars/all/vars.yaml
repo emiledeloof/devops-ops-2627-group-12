@@ -8,7 +8,7 @@ backup_trigger_pubkey: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIHkoYtax5ZRrwQ9G3QCr
 # Every k3s node (control plane and workers). Pods leave the cluster with their node's IP.
 k3s_node_ips: "{{ groups['k3s_cluster'] | map('extract', hostvars, 'ansible_host') | list }}"
 
-# The cluster Prometheus runs on the build server (k3s_monitoring).
+# The build server; Prometheus ran there before it moved to k3s_monitoring (now the control plane).
 monitoring_ip: "{{ hostvars['ansible'].ansible_host }}"
 
 # Clients allowed to reach PostgreSQL on `db`: in pg_hba.conf (role db) and in the DB

@@ -321,9 +321,10 @@ always created on the data disk. The other nodes, dpo-53 (`k3s-node-1`) and `web
 and run none of them.
 
 Prometheus and Grafana run only on the nodes in the inventory group `k3s_monitoring` (now
-`ansible`, the build server): the role labels those nodes `rise/monitoring=true`, removes the
+`k3s-control`, the control plane): the role labels those nodes `rise/monitoring=true`, removes the
 label from the other `k3s_storage` nodes, and both have `nodeSelector: rise/monitoring: "true"`.
-That keeps them off the control plane, which runs the CI runners. A `k3s_monitoring` node must
+They used to run on the build server, but with the Ansible runner, Loki, Tempo and Uptime Kuma its
+3.8 GiB ran out and the node froze; the control plane has ~14 GiB, also enough for the CI runners. A `k3s_monitoring` node must
 also be in `k3s_storage`, or their volumes don't land on the data disk.
 
 Moving them to another node: change the group, run Ansible (tag `storage`), then recreate
