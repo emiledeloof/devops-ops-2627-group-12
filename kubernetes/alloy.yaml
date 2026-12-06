@@ -44,12 +44,6 @@ spec:
               discovery.relabel "pods" {
                 targets = discovery.kubernetes.pods.targets
 
-                // Rise pushes its own logs (Serilog, labels app/env).
-                rule {
-                  source_labels = ["__meta_kubernetes_namespace"]
-                  regex         = "staging|production"
-                  action        = "drop"
-                }
                 rule {
                   source_labels = ["__meta_kubernetes_namespace"]
                   target_label  = "namespace"

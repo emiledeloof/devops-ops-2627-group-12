@@ -50,8 +50,6 @@ spec:
             - sourceLabels: [__name__]
               regex: kubernetes_feature_enabled
               action: drop
-        nodeExporter:
-          enabled: true
         # Replaces the chart's relabelings, so instance is kept; node is used by the dashboards and alerts.
         prometheus-node-exporter:
           prometheus:

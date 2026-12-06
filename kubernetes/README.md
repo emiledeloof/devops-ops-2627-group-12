@@ -58,7 +58,7 @@ Before applying the manifests, the role also creates what can't be in git:
 | Secret `grafana-github` (keys `GF_AUTH_GITHUB_CLIENT_ID`, `GF_AUTH_GITHUB_CLIENT_SECRET`) | `monitoring` | vault variables `vault_grafana_github_client_id` and `vault_grafana_github_client_secret` (GitHub OAuth App) |
 | Secret `alertmanager-discord` (key `webhook-url`) | `monitoring` | vault variable `alertmanager_discord_webhook_url` |
 | Secret `argocd-notifications-secret` (key `discord-webhook-url`) | `argocd` | `argocd_discord_webhook_url` (role defaults; same webhook as Alertmanager) |
-| ConfigMaps `rise-application-logs`, `cluster-logs`, `db-server`, `node-memory`, `rise-http`, `rise-app` (label `grafana_dashboard: "1"`) | `monitoring` | `kubernetes/dashboards/*.json`, listed in `k8s_grafana_dashboards` (role defaults) |
+| ConfigMaps `rise-application-logs`, `cluster-logs`, `db-server`, `node-memory`, `rise-http`, `rise-app` (label `grafana_dashboard: "1"`) | `monitoring` | `kubernetes/dashboards/*.json`, ConfigMap name = file name |
 
 It's safe to re-apply; unchanged objects are left as they are. Objects **removed** from a file
 are not deleted from the cluster: delete them with `kubectl delete`.
@@ -208,7 +208,7 @@ kube-state-metrics, CoreDNS ─────────┘        │
 | Folder | Dashboards | Source |
 | --- | --- | --- |
 | Kubernetes | Global, Namespaces, Nodes, Pods, API server, CoreDNS | [dotdc/grafana-dashboards-kubernetes](https://github.com/dotdc/grafana-dashboards-kubernetes), downloaded at Grafana start (`master` branch, not pinned) |
-| General | Application logs | `kubernetes/dashboards/application-logs.json`, loaded through the dashboard sidecar |
+| General | Application logs | `kubernetes/dashboards/rise-application-logs.json`, loaded through the dashboard sidecar |
 | General | Cluster logs | `kubernetes/dashboards/cluster-logs.json`, loaded through the dashboard sidecar |
 | General | Database server (db) | `kubernetes/dashboards/db-server.json`, loaded through the dashboard sidecar: host (CPU, load, memory, disks, network, services, last backup) and PostgreSQL (connections, transactions, rows, cache hit ratio, size, locks, deadlocks, temp files, longest transaction), with a database filter |
 | General | Node memory | `kubernetes/dashboards/node-memory.json`, loaded through the dashboard sidecar: per node memory available, PSI (some/full), major page faults, swap, OOM kills, and memory requests/limits vs allocatable (overcommit), with a node filter |
@@ -402,8 +402,8 @@ the CRI format and pushes the lines to `http://loki.monitoring:3100`.
 pod stdout/stderr ──▶ /var/log/pods/<ns>_<pod>_<uid>/<container>/*.log ──▶ Alloy (same node) ──▶ Loki
 ```
 
-Namespaces `staging` and `production` are **skipped**: Rise already pushes its own logs (see above),
-collecting them again would store everything twice.
+Namespaces `staging` and `production` are collected too, so startup crashes, jobs and the maintenance
+page are in Loki. Rise's own Serilog logs are therefore stored twice: filter with `source="cluster"` or `app="rise"`.
 
 | Label | Value |
 | --- | --- |
@@ -545,13 +545,13 @@ test in this repo (`.github/workflows/backup-test.yaml`) reports to one of its p
 | Service `uptime-kuma-status` + EndpointSlice | a selector-less Service pointing at `10.11.2.114:3002` (the build server) |
 | Ingress `uptime-kuma-status` | host `status.bnb1-gent01.vichogent.be`, only the paths the status page needs: `/status/rise`, `/api/status-page`, `/assets`, `/upload`, `/icon.svg` |
 | Ingress `uptime-kuma-status-root` + Middleware `status-root-redirect` | `/` redirects to `/status/rise` (priority 30) |
-| Ingress `uptime-kuma-status-blocked` + Middleware `status-deny` | every other path on the host (dashboard, login, API) gets a 403 (priority 20). The allow list only holds `192.0.2.1`, a documentation address no visitor has; its Service has no backend and is never reached |
+| everything else | no router, so Traefik answers 404 (dashboard, login, API stay unreachable) |
 
 Check:
 
 ```bash
 curl -sI https://status.bnb1-gent01.vichogent.be/              # 302 to /status/rise
-curl -sI https://status.bnb1-gent01.vichogent.be/dashboard     # 403
+curl -sI https://status.bnb1-gent01.vichogent.be/dashboard     # 404
 ```
 
 If the build server's IP changes, update the EndpointSlice.
@@ -577,7 +577,7 @@ If the build server's IP changes, update the EndpointSlice.
 | No logs in Loki | `Loki__Url` not in `rise-secrets` or pods not restarted, or Loki not running | `kubectl -n staging get secret rise-secrets -o jsonpath='{.data.Loki__Url}' \| base64 -d`, `kubectl -n monitoring get pods -l app.kubernetes.io/name=loki` |
 | No PostgreSQL data, `up{job="postgres"}` is 0 | exporter not running or port 9187 blocked on `db` | on `db`: `systemctl status prometheus-postgres-exporter`, `curl -s localhost:9187/metrics \| grep pg_up`, `ufw status \| grep 9187` |
 | `pg_up` is 0 | exporter runs but can't log in (role `prometheus` missing or peer auth not allowed in `pg_hba.conf`) | on `db`: `journalctl -u prometheus-postgres-exporter`, `sudo -u prometheus psql -h /run/postgresql -d postgres -c 'select 1'` |
-| No logs from a namespace in Loki | Alloy pod not running on that node, or the namespace is `staging`/`production` (skipped on purpose) | `kubectl -n monitoring get pods -l app.kubernetes.io/name=alloy -o wide`, `kubectl -n monitoring logs ds/alloy -c alloy \| grep -i error` |
+| No logs from a namespace in Loki | Alloy pod not running on that node | `kubectl -n monitoring get pods -l app.kubernetes.io/name=alloy -o wide`, `kubectl -n monitoring logs ds/alloy -c alloy \| grep -i error` |
 | Loki rejects pushes (`429`, `rate limit`) | more log volume than Loki's default ingestion limits | Alloy logs; raise `loki.limits_config.ingestion_rate_mb` in `loki.yaml` |
 | OTLP sender times out on `alloy.monitoring:4317/4318` | NetworkPolicy in the sender's namespace blocks it, or the Alloy pods aren't running | `kubectl -n monitoring get pods -l app.kubernetes.io/name=alloy`; `kubectl -n <ns> get networkpolicy` |
 | Traces missing in Tempo | Tempo not running, or Alloy can't reach it | `kubectl -n monitoring get pods -l app.kubernetes.io/name=tempo`; `kubectl -n monitoring logs ds/alloy -c alloy \| grep -i tempo` |
