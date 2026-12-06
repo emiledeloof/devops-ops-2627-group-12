@@ -2039,7 +2039,7 @@
       "id": 31,
       "type": "table",
       "title": "Slow SQL queries",
-      "description": "SQL queries over 100 ms in the time range, with their SQL (parameters are $1, $2, ..., never the values). Only queries made during /api requests are traced. Click a trace ID for the request around it",
+      "description": "SQL queries over 100 ms in the time range, with their SQL (parameters are $1, $2, ..., never the values). Covers /api requests and the background workers (payment link expiry, review sync/requests); worker queries have no request around them. Click a trace ID for the whole trace",
       "datasource": {
         "type": "tempo",
         "uid": "tempo"
