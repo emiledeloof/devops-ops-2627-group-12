@@ -213,7 +213,7 @@ kube-state-metrics, CoreDNS ─────────┘        │
 | General | Database server (db) | `kubernetes/dashboards/db-server.json`, loaded through the dashboard sidecar: host (CPU, load, memory, disks, network, services, last backup) and PostgreSQL (connections, transactions, rows, cache hit ratio, size, locks, deadlocks, temp files, longest transaction), with a database filter |
 | General | Node memory | `kubernetes/dashboards/node-memory.json`, loaded through the dashboard sidecar: per node memory available, PSI (some/full), major page faults, swap, OOM kills, and memory requests/limits vs allocatable (overcommit), with a node filter |
 | General | Rise HTTP | `kubernetes/dashboards/rise-http.json`, loaded through the dashboard sidecar: public URL status and uptime, requests by status code, 5xx share and p50/p95/p99 response time (Traefik), blackbox check duration per phase and TLS certificate expiry, with an environment filter. See [User-facing alerts](#user-facing-alerts) |
-| General | Rise application | `kubernetes/dashboards/rise-app.json`, loaded through the dashboard sidecar: inside the app, from its OpenTelemetry metrics and traces. API requests, status codes and p95 per route (plus a per-route table for the time range), PostgreSQL query time, queries/s and connection pool (Npgsql), outgoing calls per host, .NET runtime per pod (CPU, memory, GC, thread pool, exceptions, lock contention) and tables of slow and failed traces from Tempo, with environment and pod filters. See [Rise application dashboard](#rise-application-dashboard) |
+| General | Rise application | `kubernetes/dashboards/rise-app.json`, loaded through the dashboard sidecar: inside the app, from its OpenTelemetry metrics and traces. API requests, status codes and p95 per route (plus a per-route table for the time range), PostgreSQL query time, queries/s and connection pool (Npgsql), outgoing calls per host, .NET runtime per pod (CPU, memory, GC, thread pool, exceptions, lock contention) and tables of slow requests, slow SQL queries and failed traces from Tempo, with environment and pod filters. See [Rise application dashboard](#rise-application-dashboard) |
 
 The chart's own ~20 dashboards are off (`defaultDashboardsEnabled: false`).
 
@@ -516,6 +516,7 @@ Useful TraceQL in **Explore → Tempo**:
 | --- | --- |
 | everything from Rise | `{ resource.service.name = "rise" }` |
 | slow requests | `{ resource.service.name = "rise" && duration > 1s }` |
+| slow SQL queries, with their SQL | `{ resource.service.name = "rise" && span.db.system.name = "postgresql" && duration > 100ms } \| select(span.db.query.text)` |
 | failed spans | `{ status = error }` |
 | one namespace | `{ resource.k8s.namespace.name = "staging" }` |
 

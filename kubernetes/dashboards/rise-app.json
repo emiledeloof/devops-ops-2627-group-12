@@ -2036,6 +2036,47 @@
       ]
     },
     {
+      "id": 31,
+      "type": "table",
+      "title": "Slow SQL queries",
+      "description": "SQL queries over 100 ms in the time range, with their SQL (parameters are $1, $2, ..., never the values). Only queries made during /api requests are traced. Click a trace ID for the request around it",
+      "datasource": {
+        "type": "tempo",
+        "uid": "tempo"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 24,
+        "x": 0,
+        "y": 67
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "tempo",
+            "uid": "tempo"
+          },
+          "queryType": "traceql",
+          "query": "{ resource.service.name = \"rise\" && resource.k8s.namespace.name =~ \"${env:pipe}\" && span.db.system.name = \"postgresql\" && duration > 100ms } | select(span.db.operation.name, span.db.collection.name, span.db.query.text)",
+          "limit": 20,
+          "tableType": "spans"
+        }
+      ]
+    },
+    {
       "id": 30,
       "type": "table",
       "title": "Failed requests",
@@ -2048,7 +2089,7 @@
         "h": 9,
         "w": 24,
         "x": 0,
-        "y": 67
+        "y": 76
       },
       "fieldConfig": {
         "defaults": {
