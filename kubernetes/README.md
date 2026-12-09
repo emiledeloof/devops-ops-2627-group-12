@@ -333,7 +333,7 @@ Prometheus history and Grafana's users/preferences; the dashboards come back fro
 
 ```bash
 kubectl -n monitoring get pvc                                   # find both claim names
-kubectl -n monitoring delete pvc <prometheus-…-db-…-0> <monitoring-grafana>
+kubectl -n monitoring delete pvc --wait=false <prometheus-…-db-…-0> <monitoring-grafana>  # stays Terminating until its pod is gone
 kubectl -n monitoring delete pod -l app.kubernetes.io/name=prometheus
 kubectl -n monitoring delete pod -l app.kubernetes.io/name=grafana
 kubectl -n monitoring get pods -o wide                          # both on the new node
