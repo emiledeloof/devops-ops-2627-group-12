@@ -25,6 +25,8 @@ app_env:
   GooglePlaces__PlaceId: "{{ vault_places_id }}"
   GooglePlaces__ApiKey: "{{ vault_places_key }}"
   OTEL_EXPORTER_OTLP_ENDPOINT: "http://alloy.monitoring:4318"
+  DataProtection__Certificate: "{{ vault_dataProtection_certificate }}"
+  DataProtection__CertificatePassword: "{{ vault_dataProtection_certificate_password }}"
 
 # Staging (.env-test): same as app_env, except database and Stripe redirect URLs
 app_env_test: "{{ app_env | combine(app_env_test_overrides) }}"
