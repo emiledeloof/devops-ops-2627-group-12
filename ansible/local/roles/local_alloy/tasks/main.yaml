@@ -1,0 +1,27 @@
+- name: Install Alloy
+  ansible.builtin.apt:
+    name: alloy
+    state: present
+
+# Read access to the systemd journal.
+- name: Add the alloy user to the journal groups
+  ansible.builtin.user:
+    name: alloy
+    groups: [systemd-journal, adm]
+    append: true
+  notify: Restart alloy
+
+- name: Configure Alloy
+  ansible.builtin.template:
+    src: config.alloy.j2
+    dest: /etc/alloy/config.alloy
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart alloy
+
+- name: Ensure Alloy is enabled and started
+  ansible.builtin.service:
+    name: alloy
+    state: started
+    enabled: true

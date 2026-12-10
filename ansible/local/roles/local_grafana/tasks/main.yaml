@@ -1,0 +1,139 @@
+- name: Install Grafana
+  ansible.builtin.apt:
+    name: grafana
+    state: present
+
+# admin_password only applies when Grafana creates its database (first start).
+- name: Configure grafana.ini
+  community.general.ini_file:
+    path: /etc/grafana/grafana.ini
+    section: "{{ item.section }}"
+    option: "{{ item.option }}"
+    value: "{{ item.value }}"
+    owner: root
+    group: grafana
+    mode: "0640"
+  loop:
+    - { section: security, option: admin_user, value: admin }
+    - { section: security, option: admin_password, value: "{{ local_grafana_admin_password }}" }
+    - { section: users, option: allow_sign_up, value: "false" }
+    - { section: analytics, option: reporting_enabled, value: "false" }
+    - { section: analytics, option: check_for_updates, value: "false" }
+  loop_control:
+    label: "{{ item.section }}.{{ item.option }}"
+  no_log: true
+  notify: Restart Grafana
+
+# Earlier runs of the team's legacy grafana role on this VM left their own provisioning
+# files (e.g. a second data source with isDefault: true, which stops Grafana from starting:
+# "Only one datasource per organization can be marked as default"). Local VM only: keep
+# just the files this role manages.
+- name: Find provisioning files not managed by this role
+  ansible.builtin.find:
+    paths:
+      - /etc/grafana/provisioning/datasources
+      - /etc/grafana/provisioning/dashboards
+    patterns: ["*.yaml", "*.yml"]
+    excludes: ["local.yaml"]
+  register: local_grafana_foreign_provisioning
+
+- name: Remove provisioning files not managed by this role
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ local_grafana_foreign_provisioning.files }}"
+  loop_control:
+    label: "{{ item.path }}"
+  notify: Restart Grafana
+
+- name: Provision the data sources
+  ansible.builtin.template:
+    src: datasources.yaml.j2
+    dest: /etc/grafana/provisioning/datasources/local.yaml
+    owner: root
+    group: grafana
+    mode: "0640"
+  no_log: true
+  notify: Restart Grafana
+
+- name: Provision the dashboard folder
+  ansible.builtin.copy:
+    dest: /etc/grafana/provisioning/dashboards/local.yaml
+    owner: root
+    group: grafana
+    mode: "0644"
+    content: |
+      apiVersion: 1
+      providers:
+        - name: local
+          folder: DevOps
+          type: file
+          disableDeletion: true
+          allowUiUpdates: false
+          options:
+            path: /var/lib/grafana/dashboards/local
+  notify: Restart Grafana
+
+- name: Create the dashboard directory
+  ansible.builtin.file:
+    path: /var/lib/grafana/dashboards/local
+    state: directory
+    owner: root
+    group: grafana
+    mode: "0755"
+
+- name: Deploy the dashboards
+  ansible.builtin.copy:
+    src: "dashboards/{{ item }}"
+    dest: "/var/lib/grafana/dashboards/local/{{ item }}"
+    owner: root
+    group: grafana
+    mode: "0644"
+  loop:
+    - system-monitoring.json
+    - application-logs.json
+
+- name: Create the alerting provisioning directory
+  ansible.builtin.file:
+    path: /etc/grafana/provisioning/alerting
+    state: directory
+    owner: root
+    group: grafana
+    mode: "0755"
+
+# Grafana-managed alert rules (folder DevOps): Target down, CPU high, Disk almost full,
+# Server fault (Loki).
+- name: Provision the alert rules
+  ansible.builtin.copy:
+    src: alerting/alert-rules.yaml
+    dest: /etc/grafana/provisioning/alerting/alert-rules.yaml
+    owner: root
+    group: grafana
+    mode: "0644"
+  notify: Restart Grafana
+
+# Discord contact point + notification policy. Only with a webhook; without one the rules
+# still fire and are visible under Alerting > Alert rules.
+- name: Provision the Discord contact point and notification policy
+  ansible.builtin.template:
+    src: contact-points.yaml.j2
+    dest: /etc/grafana/provisioning/alerting/contact-points.yaml
+    owner: root
+    group: grafana
+    mode: "0640"
+  when: local_alert_discord_webhook_url | length > 0
+  no_log: true
+  notify: Restart Grafana
+
+- name: Remove the contact point file when no webhook is set
+  ansible.builtin.file:
+    path: /etc/grafana/provisioning/alerting/contact-points.yaml
+    state: absent
+  when: local_alert_discord_webhook_url | length == 0
+  notify: Restart Grafana
+
+- name: Ensure Grafana is enabled and started
+  ansible.builtin.service:
+    name: grafana-server
+    state: started
+    enabled: true

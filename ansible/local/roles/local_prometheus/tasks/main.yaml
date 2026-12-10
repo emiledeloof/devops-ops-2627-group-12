@@ -1,0 +1,23 @@
+# Ubuntu package (with promtool). Alerting is done by Grafana (role local_grafana).
+- name: Install Prometheus
+  ansible.builtin.apt:
+    name: prometheus
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Deploy the Prometheus configuration
+  ansible.builtin.template:
+    src: prometheus.yml.j2
+    dest: /etc/prometheus/prometheus.yml
+    owner: root
+    group: root
+    mode: "0644"
+    validate: promtool check config --syntax-only %s
+  notify: Restart Prometheus
+
+- name: Ensure Prometheus is enabled and started
+  ansible.builtin.service:
+    name: prometheus
+    state: started
+    enabled: true

@@ -55,7 +55,12 @@ COMPOSE="$SRC/docker-compose.local.yml"
 ENV_FILE=/opt/rise-local/.env
 
 [ -f "$COMPOSE" ] || { echo "ERROR: $COMPOSE not found. Set RISE_DEV_REPO and run 'vagrant reload devops-local'" >&2; exit 1; }
-dc() { sudo docker compose -f "$COMPOSE" --env-file "$ENV_FILE" "$@"; }
+# Written by ansible/local (role local_app_logging): sets Loki__Url for the app.
+LOKI_OVERRIDE=/opt/rise-local/docker-compose.loki.yml
+EXTRA=()
+# sudo: /opt/rise-local is root-only (0750), a plain test as vagrant never sees the file.
+sudo test -f "$LOKI_OVERRIDE" && EXTRA=(-f "$LOKI_OVERRIDE")
+dc() { sudo docker compose -f "$COMPOSE" "${EXTRA[@]}" --env-file "$ENV_FILE" "$@"; }
 
 case "${1:-up}" in
   up)

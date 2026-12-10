@@ -1,0 +1,91 @@
+# Monitoring, logging and alerting for the LOCAL Vagrant environment only.
+# Run on ansible-control:  cd ~/ansible/local && ansible-playbook monitoring.yaml
+# vagrant/provisioning/ansible-control.sh runs it at the end of `vagrant up`.
+# The cloud uses the Kubernetes stack in kubernetes/ instead; ../playbook.yaml doesn't include this file.
+#
+#   node_exporter (all VMs) ──────────▶ Prometheus ──┐
+#   Alloy: systemd journal (all VMs) ─┐               ├─▶ Grafana: dashboards + alert rules ──▶ Discord
+#   Rise (Serilog, devops-local) ─────┴─▶ Loki ───────┘          ◀── Loki (cloud, optional, read-only)
+
+- name: Load local secrets
+  hosts: local_monitoring
+  gather_facts: false
+  tags: always
+  tasks:
+    - name: Load local-secrets.yaml when it exists
+      ansible.builtin.include_vars:
+        file: "{{ playbook_dir }}/local-secrets.yaml"
+      when: lookup('ansible.builtin.fileglob', playbook_dir + '/local-secrets.yaml') | length > 0
+
+- name: Exporters and firewall on every VM
+  hosts: local_monitoring
+  become: true
+  tags: monitoring
+  pre_tasks:
+    # The full playbook (../playbook.yaml) can enable UFW with a reject policy. These rules
+    # only add to it; they don't enable UFW themselves.
+    - name: Allow node_exporter from the monitoring VM
+      community.general.ufw:
+        rule: allow
+        port: "9100"
+        proto: tcp
+        from_ip: "{{ local_monitoring_ip }}"
+        comment: "local monitoring: node_exporter"
+
+    # ../playbook.yaml removes the native exporter from k3s nodes (web, ansible). If the k3s
+    # node-exporter DaemonSet already serves :9100, Prometheus scrapes that one instead.
+    - name: Gather package facts
+      ansible.builtin.package_facts:
+
+    - name: Check whether something already listens on 9100
+      ansible.builtin.command: ss -Hltn 'sport = :9100'
+      register: local_port_9100
+      changed_when: false
+
+    - name: Decide whether to install the native node_exporter
+      ansible.builtin.set_fact:
+        local_install_node_exporter: >-
+          {{ 'prometheus-node-exporter' in ansible_facts.packages
+             or (local_port_9100.stdout | trim | length) == 0 }}
+  roles:
+    # Existing role, also used on the cloud for db; used here unchanged.
+    - role: node_exporter
+      when: local_install_node_exporter | bool
+
+- name: Monitoring server (Loki, Prometheus, Grafana)
+  hosts: ansible
+  become: true
+  tags: monitoring
+  pre_tasks:
+    - name: Allow the monitoring ports from the Vagrant network
+      community.general.ufw:
+        rule: allow
+        port: "{{ item.port }}"
+        proto: tcp
+        from_ip: "{{ local_subnet }}"
+        comment: "local monitoring: {{ item.name }}"
+      loop:
+        - { port: "3000", name: grafana }
+        - { port: "3100", name: loki }
+        - { port: "9090", name: prometheus }
+      loop_control:
+        label: "{{ item.port }} {{ item.name }}"
+  roles:
+    # Loki first: Alloy and the app push to it.
+    - local_loki
+    - local_prometheus
+    - local_grafana
+
+- name: Ship the systemd journal of every VM to Loki
+  hosts: local_monitoring
+  become: true
+  tags: [monitoring, logging]
+  roles:
+    - local_alloy
+
+- name: Point the local Rise app at Loki
+  hosts: web
+  become: true
+  tags: [monitoring, logging]
+  roles:
+    - local_app_logging
