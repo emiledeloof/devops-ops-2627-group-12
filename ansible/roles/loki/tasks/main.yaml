@@ -94,3 +94,8 @@
     port: "3100"
     proto: tcp
     src: "{{ hostvars['web'].ansible_host }}"
+  # Retries only the ufw initcaps race with k3s iptables updates (see common_setup).
+  register: ufw_result
+  until: ufw_result is succeeded or 'initcaps' not in (ufw_result.msg | default(''))
+  retries: 5
+  delay: 3
