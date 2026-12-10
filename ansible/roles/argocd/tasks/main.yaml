@@ -25,6 +25,29 @@
     content: "{{ argocd_version }}\n"
     mode: "0644"
 
+# install.yaml sets no resources, so later server-side applies leave these fields alone.
+- name: Set Argo CD memory requests
+  ansible.builtin.command: >-
+    kubectl -n argocd patch {{ item.kind }}/{{ item.name }} --type strategic
+    -p '{{ patch | to_json }}'
+  vars:
+    patch:
+      spec:
+        template:
+          spec:
+            containers:
+              - name: "{{ item.container }}"
+                resources:
+                  requests:
+                    memory: "{{ item.memory }}"
+  environment:
+    KUBECONFIG: "{{ argocd_kubeconfig }}"
+  loop: "{{ argocd_memory_requests }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: argocd_requests
+  changed_when: "'(no change)' not in argocd_requests.stdout"
+
 - name: Wait for Argo CD
   ansible.builtin.command: kubectl -n argocd rollout status {{ item }} --timeout=300s
   environment:
