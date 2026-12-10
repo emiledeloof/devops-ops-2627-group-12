@@ -5,11 +5,12 @@ k3s_server_host: "{{ groups['k3s_server'][0] }}"
 k3s_server_url: "https://{{ hostvars[k3s_server_host].ansible_host }}:6443"
 k3s_kubeconfig: /etc/rancher/k3s/k3s.yaml
 
-# HelmCharts that k3s bundles with forceConflicts: true; see "Use server-side apply" in tasks/server.yaml.
-k3s_server_side_helmcharts:
-  - gateway-api-crd
-  - traefik-crd
-  - traefik
+# Spec patches for HelmCharts that k3s bundles with forceConflicts: true; see
+# "Fix the apply options of the bundled HelmCharts" in tasks/server.yaml.
+k3s_helmchart_fixes:
+  - { name: gateway-api-crd, spec: { forceConflicts: false } }
+  - { name: traefik-crd, spec: { serverSide: "true" } }
+  - { name: traefik, spec: { serverSide: "true" } }
 
 # Memory kept out of pod scheduling, and the point where the kubelet starts evicting pods.
 # Without them a full node thrashes until it stops responding (also SSH).
