@@ -22,6 +22,14 @@ app_env:
   Database__Admin__Password: "{{ vault_admin_password }}"
   # Only set for the cluster (group_vars/k3s_server); empty disables the sink.
   Loki__Url: "{{ app_loki_url | default('') }}"
+  GooglePlaces__PlaceId: "{{ vault_places_id }}"
+  GooglePlaces__ApiKey: "{{ vault_places_key }}"
+  OTEL_EXPORTER_OTLP_ENDPOINT: "http://alloy.monitoring:4318"
+  DataProtection__Certificate: "{{ vault_dataProtection_certificate }}"
+  DataProtection__CertificatePassword: "{{ vault_dataProtection_certificate_password }}"
+  Translator__ApiKey: "{{ vault_translator_apiKey }}"
+  Translator__Region: "italynorth"
+  Serilog__MinimumLevel__Override__System.Net.Http.HttpClient: Warning
 
 # Staging (.env-test): same as app_env, except database and Stripe redirect URLs
 app_env_test: "{{ app_env | combine(app_env_test_overrides) }}"
@@ -32,3 +40,5 @@ app_env_test_overrides:
   Stripe__WebhookSecret: "{{ vault_stripe_webhook_secret_test }}"
   Stripe__SuccessUrl: "{{ app_base_url_test }}/booking/confirmation?session_id={CHECKOUT_SESSION_ID}"
   Stripe__CancelUrl: "{{ app_base_url_test }}/payment/cancel"
+  GooglePlaces__PlaceId: ""
+  GooglePlaces__ApiKey: ""

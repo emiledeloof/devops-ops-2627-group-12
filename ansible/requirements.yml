@@ -1,0 +1,5 @@
+collections:
+  - community.postgresql
+  - community.general
+  - ansible.posix
+  - community.docker

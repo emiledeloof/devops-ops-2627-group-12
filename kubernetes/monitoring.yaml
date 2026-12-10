@@ -8,7 +8,7 @@ spec:
   source:
     repoURL: https://prometheus-community.github.io/helm-charts
     chart: kube-prometheus-stack
-    targetRevision: 93.11.0
+    targetRevision: 94.2.2
     helm:
       releaseName: monitoring
       valuesObject:
@@ -50,8 +50,6 @@ spec:
             - sourceLabels: [__name__]
               regex: kubernetes_feature_enabled
               action: drop
-        nodeExporter:
-          enabled: true
         # Replaces the chart's relabelings, so instance is kept; node is used by the dashboards and alerts.
         prometheus-node-exporter:
           prometheus:
@@ -236,7 +234,7 @@ spec:
                 annotations:
                   summary: "Blackbox probe {{ $labels.job }} doesn't run, RiseUnreachable can't fire"
 
-        # Off the control plane (CI builds), with a CPU share and more probe slack: the 1s default timeout restarted it under load.
+        # On the k3s_monitoring node, with a CPU share and more probe slack: the 1s default timeout restarted it under load.
         prometheusOperator:
           nodeSelector:
             rise/monitoring: "true"
@@ -250,11 +248,13 @@ spec:
         prometheus:
           prometheusSpec:
             retention: 10d
+            # OTLP metrics from Alloy (alloy.yaml).
+            enableRemoteWriteReceiver: true
             # Requests ≈ measured usage; limit leaves room for the WAL replay at startup.
             resources:
               requests: {cpu: 100m, memory: 512Mi}
               limits: {memory: 1Gi}
-            # Build server (inventory group k3s_monitoring), off the control plane.
+            # Inventory group k3s_monitoring: the control plane (the build server's 3.8 GiB ran out).
             nodeSelector:
               rise/monitoring: "true"
             serviceMonitorSelectorNilUsesHelmValues: false
@@ -325,6 +325,30 @@ spec:
             type: loki
             url: http://loki.monitoring:3100
             access: proxy
+            # trace_id of OTLP logs links to Tempo; $$ escapes provisioning's env expansion.
+            jsonData:
+              derivedFields:
+              - name: TraceID
+                matcherType: label
+                matcherRegex: trace_id
+                datasourceUid: tempo
+                url: "$${__value.raw}"
+          # Traces from kubernetes/tempo.yaml, via Alloy's OTLP receiver.
+          - name: Tempo
+            uid: tempo
+            type: tempo
+            url: http://tempo.monitoring:3200
+            access: proxy
+            jsonData:
+              tracesToLogsV2:
+                datasourceUid: loki
+                filterByTraceID: true
+                spanStartTimeShift: "-5m"
+                spanEndTimeShift: "5m"
+              lokiSearch:
+                datasourceUid: loki
+              nodeGraph:
+                enabled: true
           # Updating bundled plugins at startup fails (read-only) and unregisters prometheus.
           grafana.ini:
             plugins:

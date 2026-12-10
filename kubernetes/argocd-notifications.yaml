@@ -17,28 +17,57 @@ data:
     - name: Content-Type
       value: application/json
 
+  # Sent when the sync phase is Succeeded. For rise-* that's after the PostSync hook
+  # rise-smoke-test (rise-dev-group-4 .config/base/smoke-test-job.yaml) passed, which Argo CD only
+  # starts once every resource is Healthy: migrated, rolled out and answering.
   template.discord-sync-succeeded: |
     webhook:
       discord:
         method: POST
         body: |
+          {{- $tag := "" -}}
+          {{- range .app.status.summary.images -}}
+            {{- if hasPrefix "emiledeloofhg/devops:" . -}}{{- $tag = trimPrefix "emiledeloofhg/devops:" . -}}{{- end -}}
+          {{- end }}
           {"embeds": [{
-            "title": {{ printf "✅ %s synced" .app.metadata.name | toJson }},
+            "title": {{ printf "✅ %s deployed" .app.metadata.name | toJson }},
             "url": {{ printf "%s/applications/argocd/%s" .context.argocdUrl .app.metadata.name | toJson }},
             "color": 3066993,
-            "description": {{ printf "Revision `%s`" (.app.status.operationState.syncResult.revision | trunc 7) | toJson }}
+            "description": {{ if $tag }}"Rolled out, all pods healthy, smoke test passed."{{ else }}"Synced, all resources healthy."{{ end }},
+            "fields": [
+              {{- if $tag }}
+              {"name": "Image", "value": {{ printf "`%s`" $tag | toJson }}, "inline": true},
+              {{- end }}
+              {"name": "Namespace", "value": {{ .app.spec.destination.namespace | toJson }}, "inline": true},
+              {"name": "Revision", "value": {{ printf "`%s`" (.app.status.operationState.syncResult.revision | trunc 7) | toJson }}, "inline": true}
+            ]
           }]}
 
+  # Lists the resources and hooks that failed (rise-migrate, rise-smoke-test, ...).
   template.discord-sync-failed: |
     webhook:
       discord:
         method: POST
         body: |
+          {{- $failed := list -}}
+          {{- with .app.status.operationState.syncResult -}}
+            {{- range .resources -}}
+              {{- if or (has (.hookPhase | default "") (list "Failed" "Error")) (eq (.status | default "") "SyncFailed") -}}
+                {{- $failed = append $failed (printf "%s/%s: %s" .kind .name (.message | default "no message")) -}}
+              {{- end -}}
+            {{- end -}}
+          {{- end }}
           {"embeds": [{
             "title": {{ printf "❌ %s sync failed" .app.metadata.name | toJson }},
             "url": {{ printf "%s/applications/argocd/%s" .context.argocdUrl .app.metadata.name | toJson }},
             "color": 15158332,
-            "description": {{ .app.status.operationState.message | trunc 1000 | toJson }}
+            "description": {{ .app.status.operationState.message | default "" | trunc 1000 | toJson }},
+            "fields": [
+              {{- if $failed }}
+              {"name": "Failed", "value": {{ join "\n" $failed | trunc 1000 | toJson }}},
+              {{- end }}
+              {"name": "Logs", "value": {{ printf "`kubectl -n %s logs job/<name>`" .app.spec.destination.namespace | toJson }}}
+            ]
           }]}
 
   template.discord-health-degraded: |

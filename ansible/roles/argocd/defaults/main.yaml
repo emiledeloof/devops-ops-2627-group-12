@@ -1,8 +1,20 @@
 # Same source as vagrant/provisioning/kubectl.sh. Pin a release (e.g. v3.1.0) to make installs reproducible.
 # renovate: datasource=github-releases depName=argoproj/argo-cd
-argocd_version: v3.6.3
+argocd_version: v3.6.4
 argocd_install_url: "https://raw.githubusercontent.com/argoproj/argo-cd/{{ argocd_version }}/manifests/install.yaml"
 argocd_kubeconfig: /etc/rancher/k3s/k3s.yaml
+
+# Memory requests for the upstream manifests, which set none: without them the scheduler kept
+# placing pods on a node under MemoryPressure, where the kubelet rejected them (PodEvicted burst
+# of 2026-12-09). Sized from `kubectl top` (2026-12-10) plus headroom. No limits, so no OOM kills.
+argocd_memory_requests:
+  - { kind: statefulset, name: argocd-application-controller, container: argocd-application-controller, memory: 320Mi }
+  - { kind: deployment, name: argocd-applicationset-controller, container: argocd-applicationset-controller, memory: 128Mi }
+  - { kind: deployment, name: argocd-repo-server, container: argocd-repo-server, memory: 128Mi }
+  - { kind: deployment, name: argocd-dex-server, container: dex, memory: 64Mi }
+  - { kind: deployment, name: argocd-server, container: argocd-server, memory: 64Mi }
+  - { kind: deployment, name: argocd-notifications-controller, container: argocd-notifications-controller, memory: 48Mi }
+  - { kind: deployment, name: argocd-redis, container: redis, memory: 32Mi }
 
 # Git repositories Argo CD needs credentials for, e.g. after a rebuild:
 #   - { name: rise-dev, url: "git@github.com:emiledeloof/rise-dev-group-4.git", ssh_private_key: "{{ vault_argocd_rise_ssh_key }}" }

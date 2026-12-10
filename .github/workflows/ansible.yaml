@@ -4,6 +4,11 @@ on:
   push:
     branches:
       - main
+    paths:
+      - ansible/**
+      - kubernetes/**
+      - .github/workflows/ansible.yaml
+      - '!**/*.md'
 
 concurrency:
   group: ${{ github.workflow }}
@@ -16,14 +21,21 @@ jobs:
     steps:
       - name: Sync latest repository code
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - name: Install Ansible collections
-        run: |
-          ~/.local/bin/ansible-galaxy collection install community.postgresql
-          ~/.local/bin/ansible-galaxy collection install community.general
-          ~/.local/bin/ansible-galaxy collection install ansible.posix
-          ~/.local/bin/ansible-galaxy collection install community.docker
+        run: ~/.local/bin/ansible-galaxy collection install -r ansible/requirements.yml
 
+      # Only kubernetes/ changed: just the k8s plays. Diff unknown (new branch, force push): everything.
       - name: Run Ansible playbook
+        env:
+          BEFORE: ${{ github.event.before }}
+          # CI runs from the repo root, so ansible/ansible.cfg isn't read.
+          ANSIBLE_PIPELINING: "True"
         run: |
-          ~/.local/bin/ansible-playbook -i ansible/inventory.yaml ansible/playbook.yaml --vault-password-file ~/.vault_pass
+          files=$(git diff --name-only "$BEFORE" "$GITHUB_SHA" -- . ':!*.md' 2>/dev/null) || files=""
+          tags=""
+          if [ -n "$files" ] && ! grep -qv '^kubernetes/' <<<"$files"; then tags="--tags k8s"; fi
+          echo "Changed: ${files:-unknown}; tags: ${tags:-all}"
+          ~/.local/bin/ansible-playbook -i ansible/inventory.yaml ansible/playbook.yaml --vault-password-file ~/.vault_pass $tags

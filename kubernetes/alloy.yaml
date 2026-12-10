@@ -21,6 +21,10 @@ spec:
             limits: {memory: 512Mi}
           mounts:
             varlog: true
+          # OTLP receiver, on Service alloy.monitoring.
+          extraPorts:
+          - {name: otlp-grpc, port: 4317, targetPort: 4317, protocol: TCP}
+          - {name: otlp-http, port: 4318, targetPort: 4318, protocol: TCP}
           extraEnv:
           - name: NODE_NAME
             valueFrom:
@@ -40,12 +44,6 @@ spec:
               discovery.relabel "pods" {
                 targets = discovery.kubernetes.pods.targets
 
-                // Rise pushes its own logs (Serilog, labels app/env).
-                rule {
-                  source_labels = ["__meta_kubernetes_namespace"]
-                  regex         = "staging|production"
-                  action        = "drop"
-                }
                 rule {
                   source_labels = ["__meta_kubernetes_namespace"]
                   target_label  = "namespace"
@@ -100,6 +98,78 @@ spec:
               loki.write "default" {
                 endpoint {
                   url = "http://loki.monitoring:3100/loki/api/v1/push"
+                }
+              }
+
+              // OTLP: metrics to Prometheus, logs to Loki, traces to Tempo.
+              otelcol.receiver.otlp "default" {
+                grpc {
+                  endpoint = "0.0.0.0:4317"
+                }
+                http {
+                  endpoint = "0.0.0.0:4318"
+                }
+                output {
+                  metrics = [otelcol.processor.memory_limiter.default.input]
+                  logs    = [otelcol.processor.memory_limiter.default.input]
+                  traces  = [otelcol.processor.memory_limiter.default.input]
+                }
+              }
+
+              otelcol.processor.memory_limiter "default" {
+                check_interval   = "1s"
+                limit_percentage       = 80
+                spike_limit_percentage = 20
+                output {
+                  metrics = [otelcol.processor.k8sattributes.default.input]
+                  logs    = [otelcol.processor.k8sattributes.default.input]
+                  traces  = [otelcol.processor.k8sattributes.default.input]
+                }
+              }
+
+              // Pod-level only: the chart's ClusterRole can't read ReplicaSets.
+              otelcol.processor.k8sattributes "default" {
+                extract {
+                  metadata = ["k8s.namespace.name", "k8s.pod.name", "k8s.pod.uid", "k8s.node.name"]
+                }
+                output {
+                  metrics = [otelcol.processor.batch.default.input]
+                  logs    = [otelcol.processor.batch.default.input]
+                  traces  = [otelcol.processor.batch.default.input]
+                }
+              }
+
+              otelcol.processor.batch "default" {
+                output {
+                  metrics = [otelcol.exporter.prometheus.default.input]
+                  logs    = [otelcol.exporter.otlphttp.loki.input]
+                  traces  = [otelcol.exporter.otlp.tempo.input]
+                }
+              }
+
+              otelcol.exporter.prometheus "default" {
+                forward_to = [prometheus.remote_write.default.receiver]
+              }
+
+              prometheus.remote_write "default" {
+                external_labels = { cluster = "rise" }
+                endpoint {
+                  url = "http://monitoring-kube-prometheus-prometheus.monitoring:9090/api/v1/write"
+                }
+              }
+
+              otelcol.exporter.otlphttp "loki" {
+                client {
+                  endpoint = "http://loki.monitoring:3100/otlp"
+                }
+              }
+
+              otelcol.exporter.otlp "tempo" {
+                client {
+                  endpoint = "tempo.monitoring:4317"
+                  tls {
+                    insecure = true
+                  }
                 }
               }
         serviceMonitor:

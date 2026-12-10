@@ -20,3 +20,23 @@
   retries: 30
   delay: 10
   changed_when: false
+
+# The bundled HelmCharts set forceConflicts but leave serverSide at false, and helm refuses that
+# combination on upgrade ("forceConflicts enabled when serverSideApply disabled"). The install
+# script still exits 0, so since the k3s v1.37.3 upgrade helm-controller reran
+# helm-install-gateway-api-crd every ~9 s and its 32 CPU / 30Gi limits inflated the cluster totals.
+# - traefik, traefik-crd: server-side apply on.
+# - gateway-api-crd: its takeOwnership keeps server-side apply off whatever serverSide says, so
+#   forceConflicts goes off instead (fixed live 2026-12-10).
+# k3s may restore forceConflicts when it re-applies its own manifest; every playbook run fixes it again.
+- name: Fix the apply options of the bundled HelmCharts
+  ansible.builtin.command: >-
+    kubectl -n kube-system patch helmchart {{ item.name }} --type merge
+    -p '{{ {"spec": item.spec} | to_json }}'
+  environment:
+    KUBECONFIG: "{{ k3s_kubeconfig }}"
+  loop: "{{ k3s_helmchart_fixes }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: k3s_helmchart_patch
+  changed_when: "'(no change)' not in k3s_helmchart_patch.stdout"

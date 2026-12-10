@@ -116,7 +116,7 @@ ApplicationSet `rise`) and the exporters. Argo CD then deploys Rise from the app
 **Check**
 
 ```bash
-kubectl get nodes -L rise/storage,rise/monitoring          # 4 Ready; dpo-18 and dpo-54 labelled data, dpo-18 monitoring
+kubectl get nodes -L rise/storage,rise/monitoring          # 4 Ready; dpo-18 and dpo-54 labelled data, dpo-54 monitoring
 kubectl -n argocd get applications                         # all Synced / Healthy
 kubectl get pods -A | grep -vE 'Running|Completed'         # nothing left except headers
 ```

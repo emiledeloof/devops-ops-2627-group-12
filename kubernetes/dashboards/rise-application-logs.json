@@ -53,7 +53,7 @@
                       "spec": {
                         "direction": "backward",
                         "editorMode": "code",
-                        "expr": "{app=\"rise\", env=~\"$env\"} |= \"$trace\"",
+                        "expr": "{app=\"rise\", env=~\"$env\", level=~\"$level\"} |= \"$trace\"",
                         "queryType": "range"
                       }
                     },
@@ -117,7 +117,7 @@
                       "spec": {
                         "direction": "backward",
                         "editorMode": "code",
-                        "expr": "{app=\"rise\", env=~\"$env\"} |= \"responded\"",
+                        "expr": "{app=\"rise\", env=~\"$env\", level=~\"$level\"} |= \"responded\"",
                         "queryType": "range"
                       }
                     },
@@ -181,7 +181,7 @@
                       "spec": {
                         "direction": "backward",
                         "editorMode": "code",
-                        "expr": "{app=\"rise\", env=~\"$env\"} |= \"responded\" | json StatusCode=\"StatusCode\" | StatusCode >= 400",
+                        "expr": "{app=\"rise\", env=~\"$env\", level=~\"$level\"} |= \"responded\" | json StatusCode=\"StatusCode\" | StatusCode >= 400",
                         "queryType": "range"
                       }
                     },
@@ -558,6 +558,70 @@
             }
           }
         }
+      },
+      "panel-7": {
+        "kind": "Panel",
+        "spec": {
+          "id": 7,
+          "title": "Warnings & Errors",
+          "description": "Warning and higher outside the request lines: background jobs, outgoing API calls (eg Google Places 429), exceptions. Failed requests are in their own panel.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "loki",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "loki"
+                      },
+                      "spec": {
+                        "direction": "backward",
+                        "editorMode": "code",
+                        "expr": "{app=\"rise\", env=~\"$env\", level=~\"$level\", level=~\"warning|error|fatal\"} |= \"$trace\" !~ \"responded [0-9]{3} in\"",
+                        "queryType": "range"
+                      }
+                    },
+                    "refId": "A",
+                    "hidden": false
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "logs",
+            "version": "13.2.3",
+            "spec": {
+              "options": {
+                "dedupStrategy": "none",
+                "enableInfiniteScrolling": false,
+                "enableLogDetails": true,
+                "prettifyLogMessage": true,
+                "showControls": false,
+                "showFieldSelector": false,
+                "showLevel": true,
+                "showTime": true,
+                "sortOrder": "Descending",
+                "timestampResolution": "ms",
+                "unwrappedColumns": false,
+                "wrapLogMessage": true
+              },
+              "fieldConfig": {
+                "defaults": {},
+                "overrides": []
+              }
+            }
+          }
+        }
       }
     },
     "layout": {
@@ -607,7 +671,7 @@
             "kind": "GridLayoutItem",
             "spec": {
               "x": 0,
-              "y": 8,
+              "y": 20,
               "width": 24,
               "height": 12,
               "element": {
@@ -620,7 +684,7 @@
             "kind": "GridLayoutItem",
             "spec": {
               "x": 0,
-              "y": 20,
+              "y": 32,
               "width": 24,
               "height": 12,
               "element": {
@@ -633,12 +697,25 @@
             "kind": "GridLayoutItem",
             "spec": {
               "x": 0,
-              "y": 32,
+              "y": 44,
               "width": 24,
               "height": 12,
               "element": {
                 "kind": "ElementReference",
                 "name": "panel-3"
+              }
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 0,
+              "y": 8,
+              "width": 24,
+              "height": 12,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-7"
               }
             }
           }
@@ -686,6 +763,25 @@
           "includeAll": true,
           "allValue": ".*",
           "allowCustomValue": true,
+          "hide": "dontHide",
+          "skipUrlSync": false
+        }
+      },
+      {
+        "kind": "CustomVariable",
+        "spec": {
+          "name": "level",
+          "label": "Level",
+          "query": "info,warning,error,fatal",
+          "current": {
+            "text": "All",
+            "value": "$__all"
+          },
+          "options": [],
+          "multi": true,
+          "includeAll": true,
+          "allValue": ".*",
+          "allowCustomValue": false,
           "hide": "dontHide",
           "skipUrlSync": false
         }
